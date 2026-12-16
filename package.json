@@ -1,0 +1,20 @@
+{
+  "name": "protocol-studio",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "start": "pm2 start ecosystem.config.cjs --only protocol-studio",
+    "test": "node --test tests/*.test.mjs",
+    "check": "node cli.mjs check examples/collaborative",
+    "demo": "node cli.mjs demo examples/collaborative",
+    "dev": "node server.mjs",
+    "stop": "pm2 stop protocol-studio",
+    "restart": "pm2 restart ecosystem.config.cjs --only protocol-studio",
+    "status": "pm2 describe protocol-studio",
+    "logs": "pm2 logs protocol-studio --lines 50"
+  }
+}

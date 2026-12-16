@@ -1,0 +1,92 @@
+protocol {
+  version: "0.1",
+  title: "协作采样 · 完整示例",
+  imports: [
+    "definitions/shared.protocol",
+    "definitions/workflow.protocol"
+  ],
+  main: {
+    body: {
+      sequence: [
+        {
+          as: "setup",
+          branch: {
+            instrument: {
+              sequence: [
+                {
+                  use: "PrepareEquipment"
+                },
+                {
+                  use: "VerifyConfiguration"
+                }
+              ]
+            },
+            observer: {
+              use: "PrepareObserver"
+            }
+          }
+        },
+        {
+          converge: [
+            "setup.instrument",
+            "setup.observer"
+          ],
+          accept: "completed"
+        },
+        {
+          as: "acquisition",
+          branch: {
+            collection: {
+              use: "Acquire"
+            },
+            observation: {
+              use: "Watch"
+            }
+          }
+        },
+        {
+          converge: [
+            "acquisition.collection"
+          ],
+          accept: "completed"
+        },
+        {
+          use: "Review"
+        },
+        {
+          converge: [
+            "acquisition.observation"
+          ],
+          accept: "completed"
+        },
+        {
+          use: "Closure"
+        }
+      ]
+    },
+    monitoring: {
+      select: "info(\"halt_requested\")",
+      cases: [
+        {
+          is: true,
+          then: {
+            exit: "operator_stop"
+          }
+        }
+      ],
+      default: "continue"
+    },
+    conditioning: {
+      select: "exit_reason",
+      cases: [
+        {
+          is: "operator_stop",
+          then: {
+            use: "Closure"
+          }
+        }
+      ],
+      default: "resume"
+    }
+  }
+}

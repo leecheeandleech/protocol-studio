@@ -1,0 +1,309 @@
+protocol {
+  version: "0.1",
+  definitions: {
+    setup_equipment: {
+      kind: "node",
+      type: "action",
+      title: "准备装置",
+      role: "operator",
+      lifecycle: "explicit",
+      instruction: "按装置说明完成准备；分别标注实际开始与完成。",
+      resources: [
+        "reference"
+      ]
+    },
+    inspect_equipment: {
+      kind: "node",
+      type: "decision",
+      title: "判断装置状态",
+      role: "operator",
+      instruction: "报告 ready、correctable 或 unavailable。检查完成与检查通过是独立概念。",
+      outcomes: [
+        "ready",
+        "correctable",
+        "unavailable"
+      ]
+    },
+    repair_equipment: {
+      kind: "node",
+      type: "action",
+      title: "纠正装置问题",
+      role: "operator",
+      lifecycle: "explicit",
+      instruction: "完成纠正并重新检查；本例只演示一次纠正路径。"
+    },
+    verify_config: {
+      kind: "node",
+      type: "check",
+      title: "核对配置",
+      role: "operator",
+      instruction: "核对当前配置并报告结果。",
+      outcomes: [
+        "pass",
+        "fail"
+      ]
+    },
+    observer_ready: {
+      kind: "node",
+      type: "check",
+      title: "观察员就绪",
+      role: "observer",
+      instruction: "确认可以持续观察，并提交初始信号状态。",
+      outcomes: [
+        "ready"
+      ],
+      writes: [
+        "signal_status"
+      ]
+    },
+    take_sample: {
+      kind: "node",
+      type: "record",
+      title: "采集并登记本轮样本",
+      role: "operator",
+      lifecycle: "explicit",
+      instruction: "登记 sample_id 与数值，并报告本轮样本质量。每轮都有独立记录与信息作用域。",
+      records: [
+        "sample"
+      ],
+      writes: [
+        "sample_quality"
+      ],
+      required_updates: [
+        "sample_quality"
+      ]
+    },
+    target_check: {
+      kind: "node",
+      type: "decision",
+      title: "报告目标是否达到",
+      role: "operator",
+      instruction: "更新 target_reached。未达到目标时开始下一轮；达到次数限制也会结束循环。",
+      outcomes: [
+        "reported"
+      ],
+      writes: [
+        "target_reached"
+      ],
+      required_updates: [
+        "target_reached"
+      ]
+    },
+    observe_signal: {
+      kind: "node",
+      type: "monitor",
+      title: "持续观察并更新信号状态",
+      role: "observer",
+      lifecycle: "explicit",
+      instruction: "实际开始后标注 START；过程中通过信息面板报告信号变化。采样结束并完成职责交接后再标注完成。",
+      writes: [
+        "signal_status"
+      ]
+    },
+    review_results: {
+      kind: "node",
+      type: "record",
+      title: "复核记录",
+      role: "supervisor",
+      instruction: "检查每轮样本记录、信息来源与遗漏，并填写复核意见。观察分支此时可能仍在执行。",
+      records: [
+        "review_text"
+      ]
+    },
+    close_run: {
+      kind: "node",
+      type: "action",
+      title: "完成收尾与职责交接",
+      role: "supervisor",
+      instruction: "确认现场状态，处理所有停止请求，核对记录与附件。必要时补充 Notes。"
+    },
+    PrepareEquipment: {
+      kind: "module",
+      title: "装置准备",
+      body: {
+        sequence: [
+          {
+            use: "setup_equipment",
+            as: "setup"
+          },
+          {
+            use: "inspect_equipment",
+            as: "inspection"
+          }
+        ]
+      },
+      conditioning: {
+        select: "outcome(\"inspection\")",
+        cases: [
+          {
+            is: "ready",
+            then: "resume"
+          },
+          {
+            is: "correctable",
+            then: {
+              use: "Repair"
+            }
+          }
+        ],
+        default: "end_branch"
+      }
+    },
+    Repair: {
+      kind: "module",
+      title: "纠正与复查",
+      body: {
+        sequence: [
+          {
+            use: "repair_equipment"
+          },
+          {
+            use: "inspect_equipment",
+            as: "recheck"
+          }
+        ]
+      },
+      conditioning: {
+        select: "outcome(\"recheck\")",
+        cases: [
+          {
+            is: "ready",
+            then: "resume"
+          }
+        ],
+        default: "end_branch"
+      }
+    },
+    VerifyConfiguration: {
+      kind: "module",
+      title: "配置核查",
+      body: {
+        use: "verify_config",
+        as: "verification"
+      },
+      conditioning: {
+        select: "outcome(\"verification\")",
+        cases: [
+          {
+            is: "pass",
+            then: "resume"
+          }
+        ],
+        default: "end_branch"
+      }
+    },
+    PrepareObserver: {
+      kind: "module",
+      title: "观察准备",
+      body: {
+        use: "observer_ready"
+      },
+      conditioning: {
+        default: "resume"
+      }
+    },
+    SampleRound: {
+      kind: "structure",
+      level: "node",
+      title: "单轮采样结构",
+      body: {
+        sequence: [
+          {
+            use: "take_sample",
+            as: "sample_entry"
+          },
+          {
+            use: "target_check",
+            as: "target"
+          }
+        ]
+      }
+    },
+    Acquire: {
+      kind: "module",
+      title: "重复采样",
+      body: {
+        as: "rounds",
+        iterate: {
+          body: {
+            use: "SampleRound"
+          },
+          monitoring: {
+            at: "before_iteration",
+            select: "[info(\"target_reached\"), started_count() >= param(\"max_rounds\")]",
+            cases: [
+              {
+                is: [
+                  true,
+                  {
+                    any: true
+                  }
+                ],
+                then: {
+                  exit: "target_reached"
+                }
+              },
+              {
+                is: [
+                  {
+                    any: true
+                  },
+                  true
+                ],
+                then: {
+                  exit: "count_limit"
+                }
+              }
+            ],
+            default: "continue"
+          }
+        }
+      },
+      monitoring: {
+        select: "info(\"signal_status\")",
+        cases: [
+          {
+            is: "lost",
+            then: {
+              exit: "signal_lost"
+            }
+          }
+        ],
+        default: "continue"
+      },
+      conditioning: {
+        default: "resume"
+      }
+    },
+    Watch: {
+      kind: "module",
+      title: "持续观察",
+      body: {
+        use: "observe_signal"
+      },
+      conditioning: {
+        default: "resume"
+      }
+    },
+    Review: {
+      kind: "module",
+      title: "记录复核",
+      body: {
+        use: "review_results"
+      },
+      conditioning: {
+        default: "resume"
+      }
+    },
+    Closure: {
+      kind: "module",
+      title: "收尾",
+      body: {
+        use: "close_run"
+      },
+      conditioning: {
+        default: "resume"
+      }
+    }
+  }
+}

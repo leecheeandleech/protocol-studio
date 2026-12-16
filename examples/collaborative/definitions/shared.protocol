@@ -1,0 +1,98 @@
+protocol {
+  version: "0.1",
+  definitions: {
+    operator: {
+      kind: "role",
+      title: "操作员"
+    },
+    observer: {
+      kind: "role",
+      title: "观察员"
+    },
+    supervisor: {
+      kind: "role",
+      title: "负责人"
+    },
+    max_rounds: {
+      kind: "parameter",
+      type: "integer",
+      value: 3,
+      min: 1,
+      max: 20,
+      title: "最大启动轮数"
+    },
+    target_reached: {
+      kind: "information",
+      type: "boolean",
+      scope: "run",
+      initial: false,
+      writers: [
+        "operator"
+      ],
+      title: "已达到目标"
+    },
+    halt_requested: {
+      kind: "information",
+      type: "boolean",
+      scope: "run",
+      initial: false,
+      writers: [
+        "supervisor"
+      ],
+      title: "请求结束当前执行范围"
+    },
+    signal_status: {
+      kind: "information",
+      type: "enum",
+      values: [
+        "unreported",
+        "good",
+        "lost"
+      ],
+      scope: "run",
+      initial: "unreported",
+      writers: [
+        "observer"
+      ],
+      title: "信号状态"
+    },
+    sample_quality: {
+      kind: "information",
+      type: "enum",
+      values: [
+        "unreported",
+        "usable",
+        "unusable"
+      ],
+      scope: "iteration",
+      writers: [
+        "operator"
+      ],
+      title: "本轮样本质量（每轮重新报告）"
+    },
+    sample: {
+      kind: "record",
+      type: "object",
+      title: "测量记录",
+      unit: "mV",
+      fields: {
+        sample_id: {
+          type: "string"
+        },
+        value: {
+          type: "number"
+        }
+      }
+    },
+    review_text: {
+      kind: "record",
+      type: "string",
+      title: "复核意见"
+    },
+    reference: {
+      kind: "resource",
+      title: "示例装置说明",
+      file: "assets/setup.txt"
+    }
+  }
+}
