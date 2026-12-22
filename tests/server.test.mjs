@@ -70,3 +70,33 @@ test('HTTP: diagnostics and printable views follow the requested language',async
   assert.match((await response.json()).error,/逗号/)
  }finally{await app.close()}
 })
+
+test('v0.3 preview is read only, scoped access and withdrawal survive service restart',async()=>{
+ const folder=mkdtempSync(path.join(WORK,'revise-')),file=path.join(folder,'test.sqlite')
+ let app=await setup(file)
+ try{
+ const {cookie,id,state}=await hostRun(app),url='/api/runs/'+id
+ const task_id=Object.values(state.tasks).find(t=>t.type==='node').id
+ const access=async opts=>{
+   const invite=await call(app,url+'/invitations',{name:'Tester',roles:[],...opts},cookie)
+   return (await call(app,'/api/login',{key:invite.data.code})).cookie
+ }
+ const viewer=await access({readonly:true}),writer=await access({permissions:['record']}),reviewer=await access({permissions:['withdraw']})
+ const packet={request_id:'one',command:{type:'complete',task_id}}
+ assert.equal((await call(app,url+'/commands',packet,viewer)).status,409)
+ assert.equal((await call(app,url+'/commands',packet,writer)).status,200)
+ const cmd={type:'withdraw',task_id,expected_revision:1,mode:'repeat',reason:'wrong'}
+ assert.equal((await call(app,url+'/preview',cmd,writer)).status,409)
+ const pre=await call(app,url+'/preview',cmd,reviewer)
+ assert.deepEqual(pre.data.impact.affected,[task_id])
+ assert.equal((await call(app,url,null,cookie)).data.state.status,'completed')
+ const body={request_id:'undo',command:cmd}
+ assert.equal((await call(app,url+'/commands',body,reviewer)).status,200)
+ await app.close();app=await setup(file)
+ assert.equal((await call(app,url+'/commands',body,reviewer)).data.duplicate,true)
+ const after=(await call(app,url,null,cookie)).data.state
+ assert.equal(after.epoch,1);assert.equal(after.status,'running')
+ assert.equal(after.history.filter(e=>e.type==='node.withdrawn').length,1)
+ assert.equal(app.db.prepare('SELECT COUNT(*) n FROM events WHERE run_id=?').get(id).n,after.history.length)
+ }finally{await app.close();rmSync(folder,{recursive:true,force:true})}
+})

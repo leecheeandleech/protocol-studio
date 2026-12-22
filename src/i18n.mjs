@@ -7,7 +7,7 @@ export const messages = {
   'app.runtime':['实验运行','Experiment runtime'],
   'app.exports':['导出与打印','Export and print'],
   'app.workspace':['局域网工作区','Local network workspace'],
-  'app.version':['版本 0.2.0','Version 0.2.0'],
+  'app.version':['版本 0.3.0','Version 0.3.0'],
   '可视化编辑':['可视化编辑','Visual editor'],
   '项目源码':['项目源码','Project source'],
   '打印预览':['打印预览','Print preview'],
@@ -135,10 +135,20 @@ const eventNames = {
  'convergence.blocked':['汇合条件未满足','Convergence blocked'], 'iteration.started':['新轮次已开始','Iteration started'], 'iteration.ended':['轮次已结束','Iteration ended'],
  'iteration_scope.exited':['重复范围已退出','Iteration scope exited'], 'lane.ended':['分支执行已结束','Branch execution ended'],
  'wait.satisfied':['等待时长已满足','Wait duration reached'], 'timer.observed':['计时已更新','Time observed'], 'command.accepted':['输入已接收','Input received'],
+ 'node.withdrawn':['已撤回步骤','Step withdrawn'],'stop.confirmed':['已确认停止','Stop confirmed'],'record.late':['补录记录','Late record'],'note.late':['补录备注','Late note'],
  'run.control_ended':['执行流程已结束','Run control ended'], 'run.terminated':['本次实验已终止','Run terminated']
 }
 export function eventLabel(code,locale=activeLocale){const v=eventNames[code];return v?v[locale==='en'?1:0]:(locale==='en'?'Execution event':'执行事件')}
 const diagnostics = [
+ [/^An active monitor/, '当前监测条件会立即取消该步骤。请核对持续条件及当前信息，原路径未变。'],
+ [/^Use a correction/, '步骤已完成，请从历史中更正。'],
+ [/^Run changed/, '流程已更新，请重新核对影响范围。'],
+ [/^Confirm outstanding stops/, '请先确认撤回路径中的实际操作已停止。'],
+ [/^Read-only access/, '此终端只有查看权限。'],
+ [/^Withdrawal permission/, '需要撤回权限。'],
+ [/^This stop belongs/, '该操作属于已退出的路径，请从导致退出的步骤撤回。'],
+ [/^Historical execution diverged/, '历史事件与重建结果不一致，未提交更改。'],
+ [/^Entry was withdrawn/, '此条目已撤回。'],
  [/^Expected comma between object entries$/, '对象成员之间必须使用逗号。'],
  [/^Expected comma between array entries$/, '数组元素之间必须使用逗号。'],
  [/^Trailing comma is not allowed$/, '最后一个成员或元素后不能添加逗号。'],

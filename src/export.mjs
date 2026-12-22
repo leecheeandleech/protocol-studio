@@ -102,7 +102,7 @@ const csvCell = x => {
 export function recordsCSV(state,spec) {
   const def = state.program.definitions[spec], fields = def.type === 'object' && def.fields ? Object.keys(def.fields) : ['value']
   const head = ['run_id','record_id','task_id','spec','actor','received_at','occurred_at','revision','received_local','received_time_zone','occurred_local','source_time_zone',...fields.map(f=>'data.'+f)]
-  const rows = state.records.filter(r=>r.spec === spec).map(r=>[state.id,r.id,r.task_id,r.spec,r.actor,new Date(r.received_at).toISOString(),r.occurred_at == null ? '' : new Date(r.occurred_at).toISOString(),r.revision,r.received_time_context?localISO(r.received_at,r.received_time_context.time_zone):'',r.received_time_context?.time_zone||'',r.time_context&&r.occurred_at!=null?localISO(r.occurred_at,r.time_context.time_zone):'',r.time_context?.time_zone||'',...fields.map(f=>def.type === 'object' && def.fields ? r.value[f] : r.value)])
+  const rows = state.records.filter(r=>!r.withdrawn_by && r.spec === spec).map(r=>[state.id,r.id,r.task_id,r.spec,r.actor,new Date(r.received_at).toISOString(),r.occurred_at == null ? '' : new Date(r.occurred_at).toISOString(),r.revision,r.received_time_context?localISO(r.received_at,r.received_time_context.time_zone):'',r.received_time_context?.time_zone||'',r.time_context&&r.occurred_at!=null?localISO(r.occurred_at,r.time_context.time_zone):'',r.time_context?.time_zone||'',...fields.map(f=>def.type === 'object' && def.fields ? r.value[f] : r.value)])
   return '\uFEFF'+[head,...rows].map(r=>r.map(csvCell).join(',')).join('\r\n')+'\r\n'
 }
 const crcTable = Array.from({length:256},(_,n)=>{for(let k=0;k<8;k++) n=n&1 ? 0xedb88320^(n>>>1) : n>>>1;return n>>>0})
@@ -126,7 +126,7 @@ export function projectEntries(project,prefix='') {
   return out
 }
 export function runEntries(state,locale='zh') {
-  const entries={...projectEntries(state.project,'protocol-snapshot/'),'execution.json':JSON.stringify(publicState(state),null,2),'events.jsonl':state.history.map(e=>JSON.stringify(e)).join('\n')+'\n','executed-workflow.html':reportHTML(state,locale),'node-map.html':mapHTML(state.program,locale),'records/records.json':JSON.stringify(state.records,null,2),'notes.json':JSON.stringify(state.notes,null,2)}
+  const entries={...projectEntries(state.project,'protocol-snapshot/'),'execution.json':JSON.stringify(publicState(state),null,2),'events.jsonl':state.history.map(e=>JSON.stringify(e)).join('\n')+'\n','executed-workflow.html':reportHTML(state,locale),'node-map.html':mapHTML(state.program,locale),'withdrawals.json':JSON.stringify(state.archive||[],null,2),'records/records.json':JSON.stringify(state.records.filter(r=>!r.withdrawn_by),null,2),'notes.json':JSON.stringify(state.notes,null,2)}
   for(const [name,d] of Object.entries(state.program.definitions))if(d.kind==='record')entries['records/'+name+'.csv']=recordsCSV(state,name)
   for(const [id,a] of Object.entries(state.attachments || {}))entries['attachments/'+id+'/'+a.name]=Buffer.from(a.base64,'base64')
   const manifest={schema:'protocol-run/0.1',run_id:state.id,revision:state.revision,status:state.status,engine:state.engine_version,unresolved_actual_operations:Object.values(state.tasks).filter(t=>t.stop_requested && t.status==='active').map(t=>t.id),files:Object.entries(entries).map(([name,value])=>({name,sha256:createHash('sha256').update(value).digest('hex'),bytes:Buffer.byteLength(value)}))}

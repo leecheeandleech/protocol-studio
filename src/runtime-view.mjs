@@ -49,3 +49,45 @@ export function runtimeMap(state, expanded=false, rootFlow=null) {
   const root=state.tasks[state.root],body=flow(state.program.main.body,root.body,'main')
   return root.candidate?{kind:'sequence',path:'root',items:[body,flow(state.tasks[root.candidate].flow,root.candidate,'main/candidate')]}:body
 }
+
+// Walk out from this occurrence. Stop at every unresolved fork, join or loop.
+// A module's exit rule alone cannot identify the next operation in its body.
+export function nextSummary(s,node,locale='zh'){
+  const L=(a,b)=>locale==='en'?b:a, defs=s.program.definitions
+  const join=L('等待并行分支汇合','Wait for parallel work')
+  const loop=L('按循环条件决定是否进入下一轮','Next round depends on loop conditions')
+  const first=(flow,depth=0)=>{
+    if(!flow||depth>50)return ''
+    if(flow.use){
+      const d=defs[flow.use]
+      return d.kind==='node'?(d.title||flow.use):first(d.body,depth+1)
+    }
+    if(flow.sequence)return first(flow.sequence[0],depth+1)
+    if(flow.branch)return Object.values(flow.branch).map(f=>first(f,depth+1)).join(' + ')
+    if(flow.converge)return join
+    if(flow.iterate)return loop
+    return first(flow.scope?.body,depth+1)
+  }
+  const end=L('本段结束','End of path')
+  function after(t,depth=0){
+    const p=s.tasks[t.parent]
+    if(!p||depth>60)return end
+    if(p.type==='lane')return join
+    if(p.type==='iteration')return loop
+    if(p.type==='sequence'){
+      const next=p.flow.sequence[p.steps.indexOf(t.id)+1]
+      if(next)return first(next)
+    }
+    if(['scope','module'].includes(p.type)&&p.body===t.id){
+      const raw=p.spec.conditioning, rule=typeof raw==='string'?defs[raw]:raw
+      if(rule){
+        const outer=after(p,depth+1)
+        const target=x=>x==='resume'?outer:typeof x==='string'?L('结束此路径','End path'):first(x)
+        if(rule.cases?.length)return [...rule.cases.map(c=>String(c.is)+' → '+target(c.then)),L('其他','Otherwise')+' → '+target(rule.default)].join('  ·  ')
+        return target(rule.default)
+      }
+    }
+    return after(p,depth+1)
+  }
+  return node.stop_requested?L('等待实际停止确认','Await actual stop confirmation'):after(node)
+}

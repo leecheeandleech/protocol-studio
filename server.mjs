@@ -26,6 +26,8 @@ export function startServer(options = {}) {
     CREATE TABLE IF NOT EXISTS invitations(digest TEXT PRIMARY KEY, run_id TEXT, name TEXT, roles TEXT);
     CREATE TABLE IF NOT EXISTS sessions(digest TEXT PRIMARY KEY, json TEXT, expires INTEGER);
     CREATE TABLE IF NOT EXISTS project_source_backups(id TEXT, revision INTEGER, json TEXT, migrated_at INTEGER, PRIMARY KEY(id,revision));`)
+  if(!db.prepare("PRAGMA table_info(invitations)").all().some(c=>c.name==='access'))
+    db.exec("ALTER TABLE invitations ADD COLUMN access TEXT")
   let hostKey = options.hostKey
   if (!hostKey) {
     const keyFile = path.join(dataDir,'host-key.txt')
@@ -94,13 +96,13 @@ export function startServer(options = {}) {
       res.setHeader('X-Content-Type-Options','nosniff')
       res.setHeader('Referrer-Policy','same-origin')
       res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'self'")
-      if (req.method === 'GET' && url.pathname === '/api/health') return json(res,200,{ok:true,version:'0.2.0'})
+      if (req.method === 'GET' && url.pathname === '/api/health') return json(res,200,{ok:true,version:'0.3.0'})
       if (req.method === 'POST' && url.pathname === '/api/login') {
         const b=await body(req)
         if(typeof b.key==='string' && b.key.length===hostKey.length && timingSafeEqual(Buffer.from(b.key),Buffer.from(hostKey)))return issueSession(res,{id:'host',name:'Host',roles:[],admin:true})
         const invite=typeof b.key==='string' && db.prepare('SELECT * FROM invitations WHERE digest=?').get(sha(b.key))
         if(!invite)return json(res,403,{error:'Invalid host key or invitation code'})
-        return issueSession(res,{id:invite.digest,name:invite.name,roles:JSON.parse(invite.roles),run_id:invite.run_id,admin:false})
+        return issueSession(res,{id:invite.digest,name:invite.name,roles:JSON.parse(invite.roles),...JSON.parse(invite.access||"{}"),run_id:invite.run_id,admin:false})
       }
       if(req.method==='POST' && url.pathname==='/api/logout')return json(res,200,{ok:true},{'Set-Cookie':'protocol_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0'})
       const actor=session(req)
@@ -137,14 +139,22 @@ export function startServer(options = {}) {
         }
         const id=parts[2];requireRun(actor,id)
         const state=loadRun(id)
-        if(req.method==='GET' && parts.length===3)return json(res,200,{state:publicState(state),actor})
+        if(req.method==='GET' && parts.length===3)return json(res,200,{state:publicState(state),actor,server_now:now()})
         if(req.method==='POST' && parts[3]==='invitations') {
           requireHost(actor);const b=await body(req),code=secret().slice(0,18)
-          if(!b.name?.trim() || !Array.isArray(b.roles) || !b.roles.length || b.roles.some(r=>state.program.definitions[r]?.kind!=='role'))throw new ProtocolError('Participant name and valid roles are required')
-          db.prepare('INSERT INTO invitations VALUES(?,?,?,?)').run(sha(code),id,b.name.trim(),JSON.stringify(b.roles))
+          const permissions=b.permissions??[],readonly=b.readonly===true
+          if(!Array.isArray(permissions)||permissions.some(x=>!['record','correct','withdraw'].includes(x))||readonly&&(permissions.length||b.roles?.length))throw new ProtocolError('Invalid permissions')
+          if(!b.name?.trim() || !Array.isArray(b.roles) || (!readonly&&!permissions.length&&!b.roles.length) || b.roles.some(r=>state.program.definitions[r]?.kind!=='role'))throw new ProtocolError('Participant name and valid roles are required')
+          db.prepare('INSERT INTO invitations VALUES(?,?,?,?,?)').run(sha(code),id,b.name.trim(),JSON.stringify(b.roles),JSON.stringify({readonly,permissions}))
           return json(res,201,{code,name:b.name.trim(),roles:b.roles})
         }
         if(req.method==='GET' && parts[3]==='information')return json(res,200,{information:visibleInformation(state,url.searchParams.get('task_id'))})
+        if(req.method==='POST' && parts[3]==='preview') {
+          const b=await body(req)
+          const next=applyCommand(state,{...b,type:'withdraw',reason:'preview'},actor,now())
+          const impact=next.history.findLast(e=>e.type==='node.withdrawn').payload
+          return json(res,200,{impact,revision:state.revision})
+        }
         if(req.method==='POST' && parts[3]==='commands') {
           const b=await body(req)
           if(typeof b.request_id!=='string' || b.request_id.length>150 || !b.command || b.command.type==='tick')throw new ProtocolError('A request_id and a human command are required')
@@ -174,7 +184,7 @@ export function startServer(options = {}) {
         }
       }
       if(req.method==='GET' && !url.pathname.startsWith('/api/')) {
-        const files={'/':'index.html','/index.html':'index.html','/app.js':'app.js','/style.css':'style.css','/language.js':'../src/language.mjs','/graph.js':'graph.js','/designer.js':'designer.js','/designer-model.js':'designer-model.js','/designer.css':'designer.css','/runtime.js':'runtime.js','/i18n.js':'../src/i18n.mjs','/runtime-view.js':'../src/runtime-view.mjs','/time.js':'../src/time.mjs'}
+        const files={'/':'index.html','/index.html':'index.html','/app.js':'app.js','/style.css':'style.css','/language.js':'../src/language.mjs','/graph.js':'graph.js','/designer.js':'designer.js','/designer-model.js':'designer-model.js','/designer.css':'designer.css','/runtime.js':'runtime.js','/review.js':'review.js','/console.css':'console.css','/i18n.js':'../src/i18n.mjs','/runtime-view.js':'../src/runtime-view.mjs','/time.js':'../src/time.mjs'}
         const name=files[url.pathname]
         if(name) {
           let value=readFileSync(path.join(ROOT,'public',name),'utf8')
@@ -198,7 +208,7 @@ export function startServer(options = {}) {
     if(process.send)process.send('ready')
     if(options.quiet)return
     const port=server.address().port
-    console.log(`\nProtocol Studio v0.2.0\nLocal: http://localhost:${port}\nHost key: ${hostKey}\nDatabase: ${options.dbPath || path.join(dataDir,'protocol.sqlite')}`)
+    console.log(`\nProtocol Studio v0.3.0\nLocal: http://localhost:${port}\nHost key: ${hostKey}\nDatabase: ${options.dbPath || path.join(dataDir,'protocol.sqlite')}`)
     for(const list of Object.values(networkInterfaces()))for(const a of list || [])if(a.family==='IPv4' && !a.internal)console.log(`LAN: http://${a.address}:${port}`)
     console.log('Participants use invitations created by the host. Ctrl+C stops the server.\n')
   })

@@ -1,10 +1,11 @@
+import { reviewAction, submitReview, changeEditor } from '/review.js'
 import { systemTimeZone, offsetLabel, offsetMinutes, localTimeToUTC, timeContext } from '/time.js'
 import { parse, print, compile, migrateProject } from '/language.js'
 import { esc } from '/graph.js'
 import { createDesigner } from '/designer.js'
 import { t, setLocale, getLocale, codeLabel, actorLabel, diagnostic } from '/i18n.js'
-import { renderRuntime, runtimeValue, inputValue, taskCommandFromForm } from '/runtime.js'
-import { scopedInformation, parentModule } from '/runtime-view.js'
+import { L, renderRuntime, runtimeValue, inputValue, taskCommandFromForm } from '/runtime.js'
+import { scopedInformation } from '/runtime-view.js'
 const app = document.querySelector('#app'),
   dialog = document.querySelector('#dialog')
 const preferences = (() => {
@@ -21,7 +22,7 @@ const ui = {
   theme: document.documentElement.dataset.theme,
   moduleTabs: {},
   selectedModule: null,
-  mapExpanded: true,
+  mapExpanded: false,
   sidebarExpanded: preferences.sidebarExpanded === true,
   tab: 'design',
   mode: 'visual',
@@ -343,18 +344,22 @@ function render() {
     [...app.querySelectorAll('details[data-fold]')].map((el) => [el.dataset.fold, el.open]),
   )
   const runKey = app.dataset.runKey
-  const runtimeFolds = [...app.querySelectorAll('.module-panel,.runtime-bottom')].flatMap((el) =>
-    [...el.querySelectorAll('details')].map((x, i) => [el.id, i, x.open]),
-  )
-  const drafts = [...app.querySelectorAll('form[data-task][id]')].map((f) => ({
+  let drafts = [...app.querySelectorAll('form[data-task][id]')].map((f) => ({
     id: f.id,
     task: f.dataset.task,
+    wasReady:!!f.querySelector('[data-node-command=start]'),
     values: [...f.querySelectorAll('[name]')].map((x) => ({
       name: x.name,
       value: x.value,
       revision: x.dataset.revision,
+      dirty:x.dataset.dirty,
     })),
   }))
+  if(drafts.length&&ui.display)ui.displayDrafts={key:runKey,drafts}
+  if(!ui.display&&ui.displayDrafts){
+    if(ui.displayDrafts.key===runKey)drafts=ui.displayDrafts.drafts
+    ui.displayDrafts=null
+  }
   const active = document.activeElement,
     focus = {
       name: active?.name,
@@ -386,8 +391,9 @@ function render() {
   document.documentElement.dataset.theme = ui.theme
   document.documentElement.style.colorScheme = ui.theme
   document.title = t('app.title')
-  app.dataset.runKey = ui.run?.id || ''
+  app.dataset.runKey = ui.run ? ui.run.id+'-'+(ui.run.epoch||0) : ''
   app.classList.toggle('editing', !!ui.actor && ui.tab === 'design')
+  app.classList.toggle('presenting',!!(ui.display&&ui.tab==='runtime'&&ui.run))
   app.innerHTML = `<div class="shell${ui.sidebarExpanded ? ' sidebar-expanded' : ' sidebar-collapsed'}"><aside class="sidebar"><button class="sidebar-toggle" data-action="toggle-sidebar" title="${t(ui.sidebarExpanded ? 'app.collapseSidebar' : 'app.expandSidebar')}" aria-label="${t(ui.sidebarExpanded ? 'app.collapseSidebar' : 'app.expandSidebar')}" aria-expanded="${ui.sidebarExpanded}">${ui.sidebarExpanded ? '‹' : '›'}</button><div class="brand"><span class="brand-symbol" aria-hidden="true">P</span><div class="brand-label">${t('app.title')}<small>${t('app.version')}</small></div></div><nav class="nav">${[
     ['design', 'app.designer', '▤'],
     ['runtime', 'app.runtime', '▻'],
@@ -402,15 +408,8 @@ function render() {
       '',
     )}</nav><div class="sidebar-foot">${t('app.workspace')}</div></aside><main class="workspace"><header class="topbar"><div><h1>${t(titles[ui.tab])}</h1><p class="system-zone">${t('time.system')} · ${esc(systemTimeZone())} ${offsetLabel(offsetMinutes(Date.now()))}</p></div><div class="header-controls"><label class="preference"><span>${t('app.language')}</span><select id="locale-select" aria-label="${t('app.language')}"><option value="zh"${ui.locale === 'zh' ? ' selected' : ''}>${t('app.chinese')}</option><option value="en"${ui.locale === 'en' ? ' selected' : ''}>${t('app.english')}</option></select></label><label class="preference"><span>${t('app.theme')}</span><select id="theme-select" aria-label="${t('app.theme')}"><option value="light"${ui.theme === 'light' ? ' selected' : ''}>${t('app.light')}</option><option value="dark"${ui.theme === 'dark' ? ' selected' : ''}>${t('app.dark')}</option></select></label><div class="identity"><span><i class="dot ${ui.online ? '' : 'off'}"></i>${t(ui.online ? 'app.connected' : 'app.reconnecting')}</span>${ui.actor ? `<span class="pill">${esc(actorLabel(ui.actor.name))}${ui.actor.admin && ui.actor.name !== 'Host' ? ' · ' + t('app.host') : ''}</span><button class="small" data-action="logout">${t('app.logout')}</button>` : ''}</div></div></header><div class="content">${!ui.actor ? `<section class="welcome"><div class="panel"><h2>${t('login.title')}</h2><p>${t('login.help')}</p><form class="login-form" id="login-form" novalidate><label class="field"><span>${t('login.key')}</span><input type="password" name="key" aria-label="${t('login.key')}" placeholder="${t('login.key')}" required autocomplete="off"></label><button class="primary">${t('login.enter')}</button></form></div></section>` : ui.tab === 'design' ? designView() : ui.tab === 'runtime' ? runtimeView() : exportView()}</div></main></div>`
   for (const el of app.querySelectorAll('details[data-fold]'))
-    if (folds.has(el.dataset.fold) && !el.querySelector('.current')) el.open = folds.get(el.dataset.fold)
+    if (app.dataset.runKey===runKey && folds.has(el.dataset.fold) && !el.querySelector('.current')) el.open = folds.get(el.dataset.fold)
   if (ui.tab === 'design' && ui.actor) designer.filterLibrary()
-  if (runKey === app.dataset.runKey)
-    for (const [id, i, open] of runtimeFolds) {
-      const el = (
-        id ? document.getElementById(id) : app.querySelector('.runtime-bottom')
-      )?.querySelectorAll('details')[i]
-      if (el) el.open = open
-    }
   if (runKey === app.dataset.runKey)
     for (const draft of drafts) {
       const form = document.getElementById(draft.id)
@@ -418,6 +417,12 @@ function render() {
         for (const field of draft.values) {
           const input = form.elements.namedItem(field.name)
           if (input) {
+            if(draft.wasReady&&!form.querySelector('[data-node-command=start]')&&['occurred_at','utc_offset'].includes(field.name))continue
+            if(field.revision!==undefined && input.dataset.revision!==field.revision){
+              if(field.dirty)input.closest('label')?.insertAdjacentHTML('beforeend','<small class="ps-alert">'+L('此信息已更新，请重新核对后填写。','Value changed. Check the latest input.')+'</small>')
+              continue
+            }
+            if(field.dirty)input.dataset.dirty='1'
             input.value = field.value
             if (field.revision !== undefined) input.dataset.revision = field.revision
           }
@@ -430,6 +435,7 @@ function render() {
       x.scrollLeft = pos.left
     }
   }
+  updateClocks()
   if (focus.name && focus.form) {
     const x = document.getElementById(focus.form)?.elements.namedItem(focus.name)
     if (x) {
@@ -441,6 +447,7 @@ function render() {
   }
 }
 function openDialog(title, html, op, data = {}) {
+  data={...data,dialogRun:ui.runId,dialogEpoch:ui.run?.epoch??0}
   dialog.innerHTML = `<form novalidate id="dialog-form" data-op="${op}" data-context="${jsonAttr(data)}"><h2>${esc(t(title))}</h2>${html}<div class="form-error" role="alert"></div><div class="actions"><button type="button" data-action="close-dialog">${t('取消')}</button><button class="primary">${t('确定')}</button></div></form>`
   dialog.showModal()
 }
@@ -473,19 +480,18 @@ async function loadProject(id) {
 }
 async function loadRun(id) {
   ui.stream?.close()
+  Object.assign(ui,{review:false,inspect:null,display:!!ui.actor.readonly,changeNotice:'',online:true})
   ui.runId = id
   ui.taskId = null
   ui.pending = JSON.parse(localStorage.getItem('protocol.pending.' + id) || 'null')
   await refreshRun()
   ui.stream = new EventSource('/api/runs/' + id + '/stream')
   ui.stream.addEventListener('change', () => {
-    ui.online = true
-    refreshRun().catch((e) => toast(e.message))
+    refreshRun().catch((e) => {ui.online=false;render();toast(e.message)})
   })
   ui.stream.onerror = () => {
     ui.online = false
-    const dot = document.querySelector('.identity .dot')
-    if (dot) dot.classList.add('off')
+    render()
   }
   render()
 }
@@ -495,6 +501,18 @@ async function refreshRun() {
     b = await api('/api/runs/' + id)
   if (id !== ui.runId) return
   if (ui.run && ui.run.id === id && b.state.revision < ui.run.revision) return
+  const live=s=>Object.values(s.tasks).filter(n=>n.type==='node'&&['active','ready'].includes(n.status))
+  const active=live(b.state),prior=ui.run?.id===id?live(ui.run):[]
+  const added=active.filter(n=>!prior.some(p=>p.id===n.id))
+  const changed=ui.run?.id===id&&prior.map(n=>n.id+n.status+!!n.stop_requested).join()!==active.map(n=>n.id+n.status+!!n.stop_requested).join()
+  if(changed){
+    ui.changeNotice=L('任务已更新','Tasks changed')+(active.length?' · '+active.map(n=>b.state.program.definitions[n.definition].title||n.definition).join(' / '):'')
+    clearTimeout(ui.changeTimer)
+    ui.changeTimer=setTimeout(()=>{ui.changeNotice='';document.querySelector('.ps-change')?.remove()},4500)
+  }
+  ui.online=true
+  ui.lastSync=Date.now()
+  ui.serverNow=b.server_now??b.state.now
   ui.run = b.state
   ui.loadedPerf = performance.now()
   if (!ui.taskId) {
@@ -507,6 +525,11 @@ async function refreshRun() {
     r.id === id ? { ...r, status: ui.run.status, revision: ui.run.revision } : r,
   )
   if (ui.tab !== 'design') render()
+  if(added.length&&ui.display)window.scrollTo(0,0)
+  if(added.length&&ui.tab==='runtime'&&!ui.display&&!dialog.open){
+    const card=document.getElementById('task-card-'+added[0].id)
+    if(card&&(card.getBoundingClientRect().top<0||card.getBoundingClientRect().top>innerHeight-160))card.scrollIntoView({block:'start'})
+  }
 }
 function savePreferences() {
   localStorage.setItem(
@@ -515,14 +538,18 @@ function savePreferences() {
   )
 }
 async function sendCommand(command, retry = false) {
+  if(!retry&&ui.submitting)throw Error(t('runtime.pending'))
   if (ui.pending && !retry) throw new Error('请先重试确认尚未收到结果的请求。')
   const packet = retry
     ? ui.pending
-    : { request_id: randomId(), command: { ...command, time_context: timeContext() } }
+    : { request_id: randomId(), command: { ...command, epoch:ui.run.epoch||0, time_context: timeContext() } }
+  const requestRun=ui.runId
   ui.pending = packet
   localStorage.setItem('protocol.pending.' + ui.runId, JSON.stringify(packet))
   try {
-    await api('/api/runs/' + ui.runId + '/commands', { method: 'POST', body: packet })
+    ui.submitting=true
+    await api('/api/runs/' + requestRun + '/commands', { method: 'POST', body: packet })
+    if(requestRun!==ui.runId){localStorage.removeItem('protocol.pending.'+requestRun);return}
     ui.pending = null
     localStorage.removeItem('protocol.pending.' + ui.runId)
     if (packet.command.type === 'note') {
@@ -532,13 +559,14 @@ async function sendCommand(command, retry = false) {
     await refreshRun()
     toast('已保存到主机')
   } catch (e) {
+    if(requestRun!==ui.runId)throw e
     if (e.status) {
       ui.pending = null
       localStorage.removeItem('protocol.pending.' + ui.runId)
     }
     render()
     throw e
-  }
+  } finally {ui.submitting=false}
 }
 async function saveProject() {
   if (ui.mode === 'source') designer.applySource()
@@ -585,6 +613,18 @@ function defaultDefinition(kind) {
 async function action(button) {
   const a = button.dataset.action,
     ref = button.dataset.ref ? JSON.parse(button.dataset.ref) : null
+  if(a==='display'){
+    window.scrollTo(0,0)
+    ui.display=!ui.display
+    if(!ui.display&&document.fullscreenElement)await document.exitFullscreen()
+    render();return
+  }
+  if(a==='fullscreen'){
+    if(document.fullscreenElement)await document.exitFullscreen()
+    else await document.documentElement.requestFullscreen()
+    return
+  }
+  if(await reviewAction(button,{ui,api,render,openDialog}))return
   if (a === 'toggle-sidebar') {
     ui.sidebarExpanded = !ui.sidebarExpanded
     savePreferences()
@@ -598,6 +638,7 @@ async function action(button) {
     return
   }
   if (a === 'toggle-map') {
+    ui.review=false
     ui.mapExpanded = !ui.mapExpanded
     render()
     return
@@ -745,12 +786,16 @@ async function action(button) {
   }
   if (a === 'invite') {
     const roles = Object.entries(ui.run.program.definitions).filter(([, d]) => d.kind === 'role')
+    const permissionRows=[['record',L('记录员 · 可代所有岗位推进和填写','Recorder · all roles')],['correct',L('可更正他人记录和信息','Correct others’ entries')],['withdraw',L('可撤回、改判和重做','Withdraw and repeat')]].map(([key,label])=>'<label class="check"><input type="checkbox" name="permissions" value="'+key+'">'+label+'</label>').join('')
     openDialog(
       '为实验人员创建邀请',
       simpleInput('实验人员姓名', 'name') +
         `<h3>${t('绑定职责岗位')}</h3>${roles.map(([id, d]) => `<label class="check"><input type="checkbox" name="roles" value="${esc(id)}">${esc(d.title || id)}</label>`).join('')}`,
       'invite',
     )
+    const actions=dialog.querySelector('.form-error')
+    actions.insertAdjacentHTML('beforebegin',permissionRows+'<label class="check"><input type="checkbox" name="readonly">'+L('仅展示（独立使用）','View only (exclusive)')+'</label>')
+    dialog.querySelector('[name=readonly]').onchange=e=>{for(const x of dialog.querySelectorAll('[name=permissions],[name=roles]'))x.disabled=e.target.checked}
     return
   }
   if (a === 'update-info') {
@@ -764,47 +809,6 @@ async function action(button) {
       `<p class="path">${esc(name)} · ${esc(codeLabel(slot.scope))} · revision ${slot.revision}</p><label class="field">${t('信息值')}${runtimeValue(d, 'value', slot.value)}</label><label class="field">${t('或标记可用性')}<select name="state"><option value="">${t('提交上述值')}</option><option value="invalidated">${t('invalidated · 已失效')}</option><option value="conflict">${t('conflict · 存在冲突')}</option></select></label>`,
       'update-info',
       { name, task_id: task.id, revision: slot.revision },
-    )
-    return
-  }
-  if (a === 'correct-entry') {
-    const item =
-      ui.run.records.find((r) => r.id === button.dataset.id) ||
-      ui.run.notes.find((r) => r.id === button.dataset.id)
-    openDialog(
-      '追加更正记录',
-      `<p class="path">${t('原事件')} ${esc(item.id)} · revision ${item.revision}</p><label class="field">${t('更正后的值（Record 使用 JSON；Note 直接写文本）')}<textarea name="value">${esc(Object.hasOwn(item, 'value') ? JSON.stringify(item.value) : item.text)}</textarea></label>${simpleInput('更正原因', 'reason')}`,
-      'correct-entry',
-      { id: item.id, revision: item.revision, record: Object.hasOwn(item, 'value') },
-    )
-    return
-  }
-  if (a === 'add-record') {
-    const contextTask = button.dataset.task || ui.run.root,
-      owner = parentModule(ui.run, ui.run.tasks[contextTask]),
-      contexts = owner
-        ? [
-            owner,
-            ...Object.values(ui.run.tasks).filter(
-              (x) =>
-                x.type === 'node' &&
-                ['ready', 'active'].includes(x.status) &&
-                parentModule(ui.run, x)?.id === owner.id,
-            ),
-          ]
-        : [
-            ui.run.tasks[ui.run.root],
-            ...Object.values(ui.run.tasks).filter(
-              (x) => x.type === 'node' && ['ready', 'active'].includes(x.status),
-            ),
-          ]
-    const specs = Object.entries(ui.run.program.definitions).filter(([, d]) => d.kind === 'record')
-    if (!specs.length) throw new Error('项目没有 Record specification。')
-    openDialog(
-      '提交独立 Record',
-      `<label class="field">${t('执行上下文')}<select name="context_task">${contexts.map((x) => `<option value="${x.id}"${x.id === contextTask ? ' selected' : ''}>${esc(ui.run.program.definitions[x.definition]?.title || codeLabel(x.type))} · ${x.id}</option>`).join('')}</select></label><label class="field">${t('记录规范')}<select name="spec">${specs.map(([id, d]) => `<option value="${esc(id)}">${esc(d.title || id)}</option>`).join('')}</select></label><label class="field">${t('值（JSON；字符串包含双引号）')}<textarea name="value">""</textarea></label>`,
-      'add-record',
-      { task_id: contextTask },
     )
     return
   }
@@ -828,7 +832,9 @@ app.addEventListener('click', async (e) => {
   try {
     const command = e.target.closest('[data-node-command]')
     if (command) {
-      await sendCommand(taskCommandFromForm(command.dataset.nodeCommand, command.closest('form'), ui.run))
+      const cmd=taskCommandFromForm(command.dataset.nodeCommand,command.closest('form'),ui.run)
+      if(cmd.type==='start')await sendCommand(cmd)
+      else openDialog(command.textContent,'<label class="field">'+t('runtime.reason')+'<textarea required name="reason"></textarea></label>','exception',{command:cmd,run:ui.run.id,epoch:ui.run.epoch||0})
       return
     }
     const b = e.target.closest('[data-action]')
@@ -837,10 +843,12 @@ app.addEventListener('click', async (e) => {
     toast(e.message)
   }
 })
+dialog.addEventListener('change',e=>changeEditor(ui,e.target))
 dialog.addEventListener('click', (e) => {
   if (e.target.closest('[data-action="close-dialog"]')) dialog.close()
 })
 app.addEventListener('input', (e) => {
+  if(e.target.hasAttribute('data-write'))e.target.dataset.dirty='1'
   if (e.target.id === 'source') {
     designer.sourceInput(e.target.value)
   }
@@ -990,6 +998,16 @@ dialog.addEventListener('submit', async (e) => {
       fd = new FormData(form),
       op = form.dataset.op,
       ctx = JSON.parse(form.dataset.context || '{}')
+    if(['mark','update-info'].includes(op)&&(ctx.dialogRun!==ui.runId||ctx.dialogEpoch!==(ui.run?.epoch??0)))throw Error('Run changed. Review the impact again.')
+    if(await submitReview(ui,op,ctx,fd,sendCommand)){
+      dialog.close()
+      if(op==='withdraw'){
+        ui.review=false;ui.inspect=null;render()
+        const next=ui.run.history.findLast(e=>e.type==='node.withdrawn')?.payload.replacement
+        document.getElementById('task-card-'+next)?.scrollIntoView({block:'nearest'})
+      }
+      return
+    }
     if (op.startsWith('designer-')) {
       try {
         designer.submit(op, fd, ctx)
@@ -1098,7 +1116,7 @@ dialog.addEventListener('submit', async (e) => {
     if (op === 'invite') {
       const result = await api('/api/runs/' + ui.runId + '/invitations', {
         method: 'POST',
-        body: { name: fd.get('name'), roles: fd.getAll('roles') },
+        body: { name: fd.get('name'), roles: fd.getAll('roles'), permissions:fd.getAll('permissions'), readonly:fd.has('readonly') },
       })
       dialog.innerHTML = `<h2>${t('已创建岗位邀请')}</h2><p>${esc(result.name)} · ${result.roles.map(esc).join(' / ')}</p><p>${t('在另一台设备打开主机的局域网地址，并输入：')}</p><pre style="font-size:20px;user-select:all">${esc(result.code)}</pre><p class="small-text muted">${t('同一邀请代码对应同一实验人员和岗位；主机登录密钥仅供主持人使用。')}</p><button data-action="close-dialog">${t('完成')}</button>`
       return
@@ -1111,23 +1129,6 @@ dialog.addEventListener('submit', async (e) => {
       else update.value = typedValue(spec, fd.get('value'))
       await sendCommand({ type: 'update', task_id: ctx.task_id, updates: [update] })
     }
-    if (op === 'correct-entry') {
-      const value = ctx.record ? JSON.parse(fd.get('value')) : fd.get('value')
-      await sendCommand({
-        type: 'correct',
-        event_id: ctx.id,
-        expected_revision: ctx.revision,
-        value,
-        reason: fd.get('reason'),
-      })
-    }
-    if (op === 'add-record')
-      await sendCommand({
-        type: 'record',
-        spec: fd.get('spec'),
-        value: JSON.parse(fd.get('value')),
-        task_id: fd.get('context_task') || ctx.task_id || ui.run.root,
-      })
     if (op === 'mark') {
       const c = { type: 'mark', name: fd.get('name'), task_id: ctx.task_id || ui.run.root }
       if (fd.get('occurred_at'))
@@ -1136,15 +1137,21 @@ dialog.addEventListener('submit', async (e) => {
     }
     dialog.close()
   } catch (e) {
-    toast(e.message)
+    const msg=dialog.querySelector('.form-error');if(msg)msg.textContent=diagnostic(e.message,ui.locale);else toast(e.message)
   }
 })
-setInterval(() => {
+function updateClocks() {
   if (!ui.run) return
-  const now = ui.run.now + (performance.now() - (ui.loadedPerf || performance.now()))
+  const now = (ui.serverNow??ui.run.now) + (performance.now() - (ui.loadedPerf || performance.now()))
   for (const el of document.querySelectorAll('[data-clock-start]'))
     el.textContent = Math.max(0, Math.floor((now - Number(el.dataset.clockStart)) / 1000)) + ' s'
-}, 1000)
+  for(const el of document.querySelectorAll('[data-until]')){
+    const left=Math.ceil((Number(el.dataset.until)-now)/1000)
+    el.disabled=left>0
+    el.textContent=left>0?L('等待 ','Wait ')+left+' s':t('runtime.complete')
+  }
+}
+setInterval(updateClocks,500)
 bootstrap().catch((e) => {
   toast(e.message)
   render()

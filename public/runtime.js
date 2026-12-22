@@ -1,3 +1,5 @@
+import {review,timeline} from '/review.js'
+import {nextSummary} from '/runtime-view.js'
 import { formatTime, systemTimeZone, offsetLabel, offsetMinutes, localTimeToUTC } from '/time.js'
 import { t, getLocale, codeLabel, actorLabel, eventLabel } from '/i18n.js'
 import { modulePanels, runtimeMap, scopedInformation, ancestors } from '/runtime-view.js'
@@ -27,24 +29,77 @@ export function taskCommandFromForm(type,form,state) {
     command.records=[]
     for(const name of d.records||[]){
       const spec=state.program.definitions[name],inputs=[...form.querySelectorAll('[data-record]')].filter(x=>x.dataset.record===name)
-      if(inputs.every(x=>x.value==='')&&state.records.some(r=>r.task_id===task.id&&r.spec===name))continue
+      if(inputs.every(x=>x.value==='')&&spec.required===false)continue
+      if(inputs.every(x=>x.value==='')&&state.records.some(r=>!r.withdrawn_by&&r.task_id===task.id&&r.spec===name))continue
       if(spec.type==='object'&&spec.fields){const value={};for(const input of inputs){const field=spec.fields[input.dataset.field];if(input.value===''&&(field.required===false||field.optional))continue;value[input.dataset.field]=inputValue(field,input.value)}command.records.push({spec:name,value})}
       else if(inputs[0]?.value!==''||spec.required!==false)command.records.push({spec:name,value:inputValue(spec,inputs[0].value)})
     }
   }
   return command
 }
-function recordFields(s,d,taskId){return(d.records||[]).map(name=>{const spec=s.program.definitions[name];return `<div class="input-group"><h4>${esc(spec.title||name)}${spec.unit?' · '+esc(spec.unit):''}</h4>${s.records.some(r=>r.task_id===taskId&&r.spec===name)?`<p class="metadata">${t('runtime.recordAlready')}</p>`:''}${spec.type==='object'&&spec.fields?Object.entries(spec.fields).map(([field,type])=>`<label class="field">${esc(type.title||field)}${runtimeValue(type,'record:'+name+':'+field,undefined,`data-record="${esc(name)}" data-field="${esc(field)}"`)}</label>`).join(''):`<label class="field">${esc(name)}${runtimeValue(spec,'record:'+name,undefined,`data-record="${esc(name)}"`)}</label>`}</div>`}).join('')}
-function taskForm(ui,node){const s=ui.run,d=s.program.definitions[node.definition],can=ui.actor.admin||ui.actor.roles.includes(d.role),round=ancestors(s,node).find(x=>x.type==='iteration')
-  return `<details class="node-operation" open><summary><span class="status ${node.stop_requested?'stop':node.status}">${codeLabel(node.stop_requested?'stop_requested':node.status)}</span><strong>${esc(d.title||node.definition)}</strong><code>${esc(node.id)}${round?' · '+t('runtime.round')+' '+round.index:''}</code></summary><div class="node-content"><p class="instruction">${esc(d.instruction)}</p>${d.completion_criteria?`<p class="criteria"><b>${t('runtime.criteria')}</b> ${esc(d.completion_criteria)}</p>`:''}<div class="task-metadata"><span>${esc(s.program.definitions[d.role]?.title||d.role)}</span>${node.started_at!==undefined?`<span>${t('runtime.elapsed')} <b data-clock-start="${node.started_at}"></b></span>`:''}</div>${(d.resources||[]).map(id=>{const r=s.program.definitions[id];return r?.file?`<a class="resource-link" href="/api/runs/${s.id}/assets?path=${encodeURIComponent(r.file)}">${esc(r.title||id)}</a>`:''}).join('')}${node.stop_requested?`<p class="notice warning">${t('runtime.stopHelp')}</p>`:''}${!can?`<p class="muted">${t('runtime.otherRole')}</p>`:''}<form class="node-form" id="task-${node.id}" data-task="${node.id}" novalidate><fieldset ${can?'':'disabled'}>${d.outcomes?`<label class="field">${t('runtime.outcome')}<select name="outcome"><option value="">${t('runtime.choose')}</option>${d.outcomes.map(v=>`<option value="${esc(v)}">${esc(v)}</option>`).join('')}</select></label>`:''}${(d.writes||[]).map(name=>{const spec=s.program.definitions[name],slot=scopedInformation(s,name,node);return `<label class="field">${esc(spec.title||name)}${runtimeValue(spec,'write:'+name,slot?.value,`data-write="${esc(name)}" data-revision="${slot?.revision??0}"`)}</label>`}).join('')}${recordFields(s,d,node.id)}<label class="field">${t('runtime.occurrence')}<input name="occurred_at" type="datetime-local" step="1"><span class="metadata">${esc(systemTimeZone())}</span></label><label class="field">${t('time.offset')}<input name="utc_offset" placeholder="${offsetLabel(offsetMinutes(Date.now()))}"></label><label class="field">${t('runtime.reason')}<input name="reason" placeholder="${t('runtime.reasonHelp')}"></label><div class="button-group">${node.status==='ready'&&!node.control_done?`<button type="button" data-node-command="start">${t('runtime.start')}</button>`:''}${!node.control_done?`<button type="submit" class="primary">${t('runtime.complete')}</button><button type="button" data-node-command="fail">${t('runtime.fail')}</button>`:node.stop_requested?`<button class="primary" type="submit">${t('runtime.lateComplete')}</button><button type="button" data-node-command="fail">${t('runtime.fail')}</button>`:''}${node.status==='active'?`<button type="button" class="danger" data-node-command="interrupt">${t('runtime.interrupt')}</button>`:''}</div></fieldset></form></div></details>`
+
+export const L=(zh,en)=>getLocale()==='en'?en:zh
+export const allowed=(a,key)=>a.admin||a.permissions?.includes(key)
+export const canAct=(a,d)=>!a.readonly&&(allowed(a,'record')||a.roles.includes(d.role))
+const name=(s,k)=>esc(s.program.definitions[k]?.title||k)
+export function fields(spec,value,base='value',attrs=''){
+  if(spec.type==='object'&&spec.fields)return (spec.unit&&base==='value'?'<b>'+esc(spec.title||'')+' · '+esc(spec.unit)+'</b>':'')+Object.entries(spec.fields).map(([key,f])=>
+    `<label class="field">${esc(f.title||key)}${f.unit?' · '+esc(f.unit):''}${f.required===false||f.optional?'':' *'}${runtimeValue(f,base+':'+key,value?.[key],attrs+' data-field="'+esc(key)+'"')}</label>`).join('')
+  return `<label class="field">${esc(spec.title||t('print.value'))}${spec.unit?' · '+esc(spec.unit):''}${runtimeValue(spec,base,value,attrs)}</label>`
+}
+export function readFields(spec,fd){
+  if(spec.type!=='object'||!spec.fields)return inputValue(spec,fd.get('value'))
+  const value={}
+  for(const [k,f] of Object.entries(spec.fields)){
+    const v=fd.get('value:'+k)
+    if(v===''&&(f.optional||f.required===false))continue
+    value[k]=inputValue(f,v)
+  }
+  return value
+}
+export function occurrence(){
+ return `<details class="ps-time"><summary>${t('runtime.occurrence')} · ${L('默认使用提交时间','Defaults to submission time')}</summary>
+ <label class="field">${esc(systemTimeZone())}<input name="occurred_at" type="datetime-local" step="1"></label>
+ <label class="field">${t('time.offset')}<input name="utc_offset" placeholder="${offsetLabel(offsetMinutes(Date.now()))}"></label></details>`
+}
+function recordFields(s,d,node){
+ return (d.records||[]).map(k=>{
+   const spec=s.program.definitions[k], existing=s.records.some(r=>!r.withdrawn_by&&r.task_id===node.id&&r.spec===k)
+   const old=node.reopened?s.records.findLast(r=>r.task_id===node.replaces&&r.spec===k)?.value:undefined
+   return `<div class="ps-fields"><b>${name(s,k)}${spec.unit?' · '+esc(spec.unit):''}</b>${existing?`<p>${t('runtime.recordAlready')}</p>`:''}
+   ${fields(spec,old,'record:'+k,'data-record="'+esc(k)+'"')}</div>`
+ }).join('')
+}
+function clock(node){
+ return node.started_at!=null&&node.status==='active'?`<span class="ps-clock" data-clock-start="${node.started_at}"></span>`:''
+}
+function taskForm(ui,n){
+ const s=ui.run,d=s.program.definitions[n.definition],round=ancestors(s,n).find(x=>x.type==='iteration')
+ const requiresStart=d.lifecycle==='explicit'&&n.status==='ready'&&!(n.reopened&&n.started_at!=null)
+ const remaining=d.type==='wait'&&n.started_at!=null&&!n.wait_satisfied&&d.wait_seconds!=null?n.started_at+d.wait_seconds*1000:0
+ const locked=s.pending_stops?.length&&n.status==='ready'
+ const start=`<button type="button" class="${requiresStart?'primary':''}" data-node-command="start">${t('runtime.start')}</button>`
+ const complete=`<button class="primary" type="submit" ${remaining>s.now?'disabled data-until="'+remaining+'"':''}>${n.stop_requested?t('runtime.lateComplete'):t('runtime.complete')}</button>`
+ const content=`<header class="ps-head"><div><small>${name(s,d.role)} · ${esc(n.id)} ${round?' / '+t('runtime.round')+' '+round.index:''}</small>
+ <h2>${name(s,n.definition)}</h2></div><div><span class="status ${n.stop_requested?'stop':n.status}">${codeLabel(n.stop_requested?'stop_requested':n.status)}</span>${clock(n)}</div></header>
+ <p class="ps-copy">${esc(d.instruction)}</p>
+ ${d.completion_criteria?`<p class="ps-criteria">${t('runtime.criteria')} · ${esc(d.completion_criteria)}</p>`:''}
+ ${(d.resources||[]).map(id=>{const r=s.program.definitions[id];return r?.file?`<a class="resource-link" href="/api/runs/${s.id}/assets?path=${encodeURIComponent(r.file)}">${name(s,id)}</a>`:''}).join('')}
+ ${n.stop_requested?`<p class="ps-alert">${t('runtime.stopHelp')}</p>`:''}
+ ${n.reopened?`<p class="ps-alert">${L('已撤回，请核对原始事实后重新提交。','Withdrawn. Check the original facts before resubmission.')} ${esc(n.replaces||'')}</p>`:''}`
+ return `<section class="ps-step" id="task-card-${n.id}">${content}
+ ${canAct(ui.actor,d)&&!locked?`<form class="node-form" id="task-${n.id}" data-task="${n.id}" novalidate>
+ ${requiresStart?'':`${d.outcomes?`<label class="field">${t('runtime.outcome')} *<select name="outcome"><option value="">${t('runtime.choose')}</option>${d.outcomes.map(v=>`<option value="${esc(v)}">${esc(v)}</option>`).join('')}</select></label>`:''}
+ ${(d.writes||[]).map(k=>{const spec=s.program.definitions[k],slot=scopedInformation(s,k,n);return `<label class="field">${name(s,k)}${d.required_updates?.includes(k)?' *':''}${runtimeValue(spec,'write:'+k,n.reopened?undefined:slot?.value,`data-write="${esc(k)}" data-revision="${slot?.revision??0}"`)}</label>`}).join('')}
+ ${recordFields(s,d,n)}`}
+ ${occurrence()}
+ <div class="ps-actions">${n.status==='ready'&&!n.reopened?start:''}${requiresStart?'':complete}
+ <button type="button" data-node-command="fail">${t('runtime.fail')}</button>
+ ${n.status==='active'?`<button type="button" class="danger" data-node-command="interrupt">${t('runtime.interrupt')}</button>`:''}</div></form>`:`<p class="muted">${locked?L('待确认实际停止','Stop confirmation pending'):t('runtime.otherRole')}</p>`}
+ <div class="ps-next"><small>${L('下一步','Next')}</small> ${esc(nextSummary(s,n,ui.locale))}</div></section>`
 }
 function targetLabel(target,program){if(typeof target==='string')return codeLabel(target);if(target?.use)return program.definitions[target.use]?.title||target.use;if(target?.sequence)return codeLabel('sequence')+' · '+target.sequence.length;if(target?.branch)return codeLabel('branch')+' · '+Object.keys(target.branch).length;return codeLabel(target?.iterate?'iterate':target?.scope?'scope':'flow')}
 function valueText(value){return value&&typeof value==='object'&&value.$state?codeLabel(value.$state):typeof value==='string'?value:JSON.stringify(value)}
-function recordsList(records){return records.map(r=>`<article class="record-entry"><div class="row between"><strong>${esc(r.spec)}</strong><button class="small" data-action="correct-entry" data-id="${esc(r.id)}">${t('runtime.correct')}</button></div><dl class="record-values">${(r.value&&typeof r.value==='object'&&!Array.isArray(r.value)?Object.entries(r.value):[[t('print.value'),r.value]]).map(([key,value])=>`<div><dt>${esc(key)}</dt><dd>${esc(valueText(value))}</dd></div>`).join('')}</dl><p class="metadata">${esc(actorLabel(r.actor))} · ${t('runtime.revision')} ${r.revision}<br>${esc(formatTime(r.received_at,getLocale()))} · <code>${esc(r.task_id)}</code></p></article>`).join('')}
-function moduleCard(ui,panel){const s=ui.run,m=panel.module,d=panel.definition,selected=ui.selectedModule===m.id,condition=panel.condition||{default:'resume'}
-  const nextRows=(condition.cases||[]).map((c,i)=>`<div class="next-row"><span>${esc(typeof c.is==='string'?c.is:JSON.stringify(c.is))}</span><b>→ ${esc(targetLabel(c.then,s.program))}</b></div>`).join('')+`<div class="next-row"><span>${t('runtime.default')}</span><b>→ ${esc(targetLabel(condition.default,s.program))}</b></div>`
-  return `<article class="module-panel${selected?' selected':''}" data-module-panel="${m.id}" id="module-${m.id}"><header class="module-header"><div><p class="eyebrow">${t('runtime.moduleId')} <code>${m.id}</code></p><h2 title="${esc(d.title||m.definition)}">${esc(d.title||m.definition)}</h2></div><span class="status ${panel.unresolved?'stop':'active'}">${codeLabel(panel.unresolved?'stop_requested':'active')}</span></header><div class="module-channels"><section class="module-channel execution-channel"><h3>${t('runtime.exec')}</h3><div class="channel-scroll" data-scroll-id="${m.id}-execution">${panel.activeNodes.map(n=>taskForm(ui,n)).join('')||`<p class="empty">${t('runtime.noTasks')}</p>`}<details class="module-information"><summary>${t('runtime.information')}</summary>${panel.information.map(({name,definition,slot})=>{const can=ui.actor.admin||!definition.writers?.length||definition.writers.some(r=>ui.actor.roles.includes(r));return `<div class="info-row"><div class="row between"><strong>${esc(definition.title||name)}</strong>${can?`<button class="small" data-action="update-info" data-name="${esc(name)}" data-task="${panel.context.id}">${t('runtime.update')}</button>`:''}</div><p>${esc(valueText(slot.value))}</p><p class="metadata">${codeLabel(slot.scope)} · ${t('runtime.revision')} ${slot.revision}</p></div>`}).join('')}</details></div></section><section class="module-channel records-channel"><h3>${t('runtime.records')} <span class="metadata">${panel.records.length}</span></h3><div class="channel-scroll" data-scroll-id="${m.id}-records"><div class="button-group"><button class="small" data-action="add-record" data-task="${panel.context.id}">${t('runtime.addRecord')}</button><button class="small" data-action="attachment" data-task="${m.id}">${t('runtime.attachment')}</button></div>${recordsList(panel.records)||`<p class="empty">${t('runtime.noRecords')}</p>`}</div></section><section class="module-channel notes-channel"><h3>${t('runtime.notes')} <span class="metadata">${panel.notes.length}</span></h3><div class="channel-scroll" data-scroll-id="${m.id}-notes"><form class="module-note" id="note-${m.id}" data-task="${m.id}" novalidate><label class="field">${t('runtime.notes')}<textarea name="text" rows="4" placeholder="${t('runtime.noteHelp')}"></textarea></label><button class="primary">${t('runtime.saveNote')}</button></form>${panel.notes.map(n=>`<article class="note"><p>${esc(n.text)}</p><div class="row between"><span class="metadata">${esc(actorLabel(n.actor))} · ${t('runtime.revision')} ${n.revision}<br>${esc(formatTime(n.received_at,ui.locale))}</span><button class="small" data-action="correct-entry" data-id="${esc(n.id)}">${t('runtime.correct')}</button></div></article>`).join('')||`<p class="empty">${t('runtime.noNotes')}</p>`}</div></section></div><footer class="module-next"><h3>${t('runtime.next')}${panel.choice?` <span>${t('runtime.nextChosen')}</span>`:''}</h3>${condition.select?`<code class="next-selector">${esc(condition.select)}</code>`:''}<div class="next-scroll">${nextRows}</div></footer></article>`
-}
 function definitionConditions(raw,program,label){
  if(!raw)return ''
  if(Array.isArray(raw))return raw.map(c=>definitionConditions(c,program,label)).join('')
@@ -66,12 +121,73 @@ export function experimentMap(state){
  const other=Object.entries(state.program.definitions).filter(([id,d])=>['module','structure'].includes(d.kind)&&!seen.has(id))
  return `<div class="definition-main">${definitionConditions(state.program.main.monitoring,state.program,codeLabel('monitoring'))}${definitionTree(tree,state.program)}${definitionConditions(state.program.main.conditioning,state.program,codeLabel('conditioning'))}</div>${other.length?`<h3 class="definition-index-title">${t('runtime.definitionIndex')}</h3>${other.map(([id,d])=>`<section class="definition-extra"><h3>${esc(d.title||id)}</h3>${definitionTree(runtimeMap(state,true,{use:id}),state.program)}</section>`).join('')}`:''}`
 }
-export function renderRuntime(ui){const locale=ui.locale||'zh';const run=ui.run
-  let html=`<div class="toolbar"><select id="run-select" aria-label="${t('runtime.selectRun')}"><option value="">${t('runtime.selectRun')}</option>${ui.runs.map(r=>`<option value="${r.id}"${r.id===ui.runId?' selected':''}>${esc(r.title)} · ${codeLabel(r.status)}</option>`).join('')}</select>${ui.actor.admin?`<button data-action="start-run">${t('runtime.newRun')}</button>`:''}<span class="spacer"></span>${ui.runId&&ui.actor.admin?`<button data-action="invite">${t('runtime.invite')}</button>`:''}${ui.runId?`<a class="button" href="/api/runs/${ui.runId}/export?lang=${locale}">${t('runtime.export')}</a>`:''}</div>`
-  if(!run)return html+`<section class="panel empty">${t('runtime.noRun')}</section>`
-  const panels=modulePanels(run),nodes=Object.values(run.tasks).filter(x=>x.type==='node'&&['ready','active'].includes(x.status)),hasPending=ui.pending
-  if(hasPending)html+=`<div class="pending">${t('runtime.pending')} <button data-action="retry-pending">${t('runtime.retry')}</button></div>`
-  html+=`<div class="metrics"><div class="metric"><span>${t('runtime.run')}</span><strong class="run-status">${codeLabel(run.status)}</strong></div><div class="metric"><span>${t('runtime.moduleCount')}</span><strong>${panels.length}</strong></div><div class="metric"><span>${t('runtime.activeReady')}</span><strong>${nodes.filter(x=>x.status==='active').length} / ${nodes.filter(x=>x.status==='ready').length}</strong></div><div class="metric"><span>${t('runtime.evidence')}</span><strong>${run.records.length} / ${run.history.length}</strong></div></div><div class="runtime-layout${ui.mapExpanded?'':' map-collapsed'}"><section class="execution-workspace"><div class="section-heading"><h2>${t('runtime.modules')}</h2><span class="metadata">${esc(run.title)}</span></div><div class="module-board">${panels.map(p=>moduleCard(ui,p)).join('')||`<section class="panel empty">${t('runtime.noModules')}</section>`}</div></section><aside class="runtime-map"><header><div class="map-heading"><h2>${t('runtime.map')}</h2></div><button class="small map-toggle" data-action="toggle-map" aria-expanded="${ui.mapExpanded}" aria-label="${t(ui.mapExpanded?'runtime.collapse':'runtime.expand')}" title="${t(ui.mapExpanded?'runtime.collapse':'runtime.expand')}">${ui.mapExpanded?'›':'‹'}</button></header>${ui.mapExpanded?`<a class="button small" target="_blank" href="/api/runs/${run.id}/map?lang=${locale}">${t('print.preview')}</a><div class="definition-map-scroll" data-scroll-id="definition-map">${experimentMap(run)}</div>`:''}</aside></div>`
-  html+=`<div class="runtime-bottom"><details class="panel run-evidence"><summary>${t('runtime.runEvidence')}</summary><div class="button-group"><button class="small" data-action="add-record" data-task="${run.root}">${t('runtime.addRecord')}</button><button class="small" data-action="attachment" data-task="${run.root}">${t('runtime.attachment')}</button><button class="small" data-action="mark">${t('runtime.mark')}</button></div><input id="attachment-input" class="file-input" type="file">${recordsList(run.records)}${Object.entries(run.attachments||{}).map(([id,a])=>`<p><a href="/api/runs/${run.id}/attachments/${id}">${esc(a.name)}</a></p>`).join('')}${run.notes.map(n=>`<article class="note"><p>${esc(n.text)}</p><span class="metadata">${esc(actorLabel(n.actor))} · <code>${esc(n.task_id)}</code></span></article>`).join('')}</details><details class="panel timeline"><summary>${t('runtime.history')}</summary><div class="history-list">${run.history.slice(-80).reverse().map(e=>`<article class="history-item"><b>${esc(eventLabel(e.type))}</b><span>${esc(actorLabel(e.actor))} · <code>${esc(e.task_id||'')}</code> · ${esc(formatTime(e.received_at,locale))}</span></article>`).join('')}</div></details></div>`
-  return html
+
+export function readable(spec,value){
+ if(spec?.fields&&value&&typeof value==='object')return Object.entries(value).map(([k,v])=>esc(spec.fields[k]?.title||k)+' · '+esc(valueText(v))).join(' / ')+(spec.unit?' '+esc(spec.unit):'')
+ return esc(valueText(value))
+}
+export function evidence(ui,item){
+ const s=ui.run, original=s.history.find(e=>e.id===item.id)
+ const edit=!ui.actor.readonly&&!item.withdrawn_by&&(allowed(ui.actor,'correct')||original?.actor_id===ui.actor.id)
+ return `<div class="ps-entry"><div class="row between"><b>${item.spec?name(s,item.spec):t('runtime.notes')} · ${esc(item.task_id)}</b>
+ ${edit?`<button class="small" data-action="correct-entry" data-id="${esc(item.id)}">${t('runtime.correct')}</button>`:''}</div>
+ <p>${item.spec?readable(s.program.definitions[item.spec],item.value):esc(item.text)}</p><small>${esc(actorLabel(item.actor))} · ${esc(formatTime(item.received_at,ui.locale))} · v${item.revision} ${item.withdrawn_by?L('已撤回','Withdrawn'):''}</small></div>`
+}
+function tools(ui,p){
+ const s=ui.run,m=p.module,records=p.records.filter(x=>!x.withdrawn_by),notes=p.notes.filter(x=>!x.withdrawn_by)
+ return `<details data-fold="info-${m.id}"><summary>${t('runtime.information')}</summary>${p.information.map(({name:k,definition:d,slot})=>{
+ const can=!ui.actor.readonly&&(allowed(ui.actor,'record')||(d.writers?.length?d.writers.some(r=>ui.actor.roles.includes(r)):p.context.type!=='node'||canAct(ui.actor,s.program.definitions[p.context.definition])))
+ return `<div class="ps-entry"><b>${name(s,k)}</b> · ${esc(valueText(slot.value))} ${can?`<button class="small" data-action="update-info" data-name="${esc(k)}" data-task="${p.context.id}">${t('runtime.update')}</button>`:''}</div>`}).join('')}</details>
+ <details data-fold="records-${m.id}"><summary>${t('runtime.records')} · ${records.length}</summary>
+ ${ui.actor.readonly?'':`<button data-action="add-record" data-task="${p.context.id}">${t('runtime.addRecord')}</button> <button data-action="attachment" data-task="${m.id}">${t('runtime.attachment')}</button>`}
+ ${records.map(x=>evidence(ui,x)).join('')}</details>
+ <details data-fold="notes-${m.id}"><summary>${t('runtime.notes')} · ${notes.length}</summary>
+ ${ui.actor.readonly?'':`<form class="module-note" id="note-${m.id}" data-task="${m.id}"><textarea name="text" rows="2" placeholder="${t('runtime.noteHelp')}"></textarea><button>${t('runtime.saveNote')}</button></form>`}
+ ${notes.map(x=>evidence(ui,x)).join('')}</details>`
+}
+function warnings(ui){
+ const s=ui.run,blocked=Object.values(s.tasks).filter(t=>t.status==='blocked'&&!t.control_done)
+ return (ui.online?'':`<div class="ps-alert" role="alert">${L('连接中断，内容可能过期。上次同步','Offline. Data may be stale. Last sync')} ${esc(formatTime(ui.lastSync,ui.locale))}</div>`)+
+ (blocked.length?`<div class="ps-alert">${L('汇合受阻，请检查分支结果','Join blocked. Review branch results')} · ${blocked.map(t=>esc(t.flow.converge.join(' + '))).join(', ')}</div>`:'')+
+ (s.pending_stops||[]).map(n=>`<div class="ps-alert">${L('撤回路径仍有操作待确认停止','Withdrawn path still needs stop confirmation')} · ${name(s,n.definition)} ${esc(n.id)}
+ ${!ui.display&&canAct(ui.actor,s.program.definitions[n.definition])?`<button data-action="ack" data-id="${n.id}">${t('runtime.interrupt')}</button>`:''}</div>`).join('')+
+ (ui.changeNotice?`<div class="ps-change" role="status">${esc(ui.changeNotice)}</div>`:'')
+}
+function display(ui,nodes){
+ const s=ui.run
+ return `<div class="ps-screen"><header><strong>${esc(s.title)}</strong><span>${codeLabel(s.status)} · ${nodes.length} ${L('项任务','tasks')}</span>
+ <button data-action="fullscreen">${L('全屏','Full screen')}</button><button data-action="display">${L('退出展示','Exit display')}</button></header>
+ ${warnings(ui)}
+ <div class="ps-wall" style="--cols:${Math.max(1,Math.ceil(Math.sqrt(nodes.length)))}">
+ ${nodes.sort((a,b)=>Number(!!b.stop_requested)-Number(!!a.stop_requested)).map(n=>{
+ const d=s.program.definitions[n.definition],round=ancestors(s,n).find(x=>x.type==='iteration')
+ return `<article class="ps-tile ${n.stop_requested?'urgent':''}"><div class="row between"><b>${name(s,d.role)} ${round?' · '+t('runtime.round')+' '+round.index:''}</b>
+ <span>${n.reopened&&!n.stop_requested?L('等待重新提交','Awaiting resubmission'):codeLabel(n.stop_requested?'stop_requested':n.status)} ${clock(n)}</span></div>
+ <h2>${name(s,n.definition)}</h2><div class="ps-body"><p>${esc(n.stop_requested?t('runtime.stopHelp'):d.instruction)}</p>
+ ${d.completion_criteria?`<p class="ps-criteria">${t('runtime.criteria')} · ${esc(d.completion_criteria)}</p>`:''}</div>
+ <footer><small>${L('下一步','Next')}</small> ${esc(nextSummary(s,n,ui.locale))}</footer></article>`
+ }).join('')||`<h2>${codeLabel(s.status)} · ${t('runtime.noModules')}</h2>`}</div></div>`
+}
+export function renderRuntime(ui){
+ const s=ui.run,panels=s?modulePanels(s):[],nodes=panels.flatMap(p=>p.activeNodes)
+ if(s&&ui.display)return display(ui,nodes)
+ const bar=`<div class="toolbar ps-toolbar"><select id="run-select" aria-label="${t('runtime.selectRun')}"><option value="">${t('runtime.selectRun')}</option>${ui.runs.map(r=>`<option value="${r.id}"${r.id===ui.runId?' selected':''}>${esc(r.title)} · ${codeLabel(r.status)}</option>`).join('')}</select>
+ ${ui.actor.admin?`<button data-action="start-run">${t('runtime.newRun')}</button>${s?`<button data-action="invite">${t('runtime.invite')}</button>`:''}`:''}
+ <span class="spacer"></span>${s?`<button data-action="display" class="primary">${L('现场展示','Display')}</button>
+ <button data-action="review" aria-pressed="${!!ui.review}">${L('步骤历史','History')}</button>
+ <button data-action="toggle-map" aria-pressed="${!!ui.mapExpanded}">${t('runtime.map')}</button>
+ <a class="button" href="/api/runs/${s.id}/export?lang=${ui.locale}">${t('runtime.export')}</a>`:''}</div>`
+ if(!s)return bar+`<section class="panel empty">${t('runtime.noRun')}</section>`
+ const aside=ui.review?review(ui):ui.mapExpanded?`<aside class="ps-aside" data-scroll-id="map"><a class="button small" target="_blank" href="/api/runs/${s.id}/map?lang=${ui.locale}">${t('print.preview')}</a>${experimentMap(s)}</aside>`:''
+ return bar+warnings(ui)+(ui.pending?`<div class="pending">${t('runtime.pending')} <button data-action="retry-pending">${t('runtime.retry')}</button></div>`:'')+
+ `<div class="ps-layout"><div class="ps-main"><div class="ps-grid">
+ ${panels.map(p=>`<article class="ps-module" id="module-${p.id}"><div class="ps-title">${name(s,p.module.definition)} · ${p.id}</div>
+ ${p.activeNodes.map(n=>taskForm(ui,n)).join('')||`<p>${t('runtime.noTasks')}</p>`}
+ <div class="ps-tools">${tools(ui,p)}</div></article>`).join('')||`<section class="panel empty">${codeLabel(s.status)} · ${t('runtime.noModules')}</section>`}</div>
+ <details class="panel ps-all" data-fold="all"><summary>${t('runtime.runEvidence')}</summary>
+ ${ui.actor.readonly?'':`<button data-action="add-record" data-task="${s.root}">${t('runtime.addRecord')}</button> <button data-action="attachment" data-task="${s.root}">${t('runtime.attachment')}</button> <button data-action="mark">${t('runtime.mark')}</button>`}
+ ${[...s.records,...s.notes].map(x=>evidence(ui,x)).join("")}
+ ${Object.entries(s.attachments||{}).map(([id,a])=>`<p><a href="/api/runs/${s.id}/attachments/${id}">${esc(a.name)}</a></p>`).join('')}</details>
+ <input id="attachment-input" type="file" hidden>
+ <details class="panel ps-all" data-fold="timeline"><summary>${t('runtime.history')} · ${s.history.length}</summary>${timeline(ui,s.history)}</details></div>${aside}</div>`
 }
