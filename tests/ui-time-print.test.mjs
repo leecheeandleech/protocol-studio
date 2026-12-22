@@ -52,3 +52,32 @@ test('both themes meet 4.5:1 contrast for primary, secondary and status text',()
  for(const [a,b]of [['text','surface'],['muted','surface'],['muted','inset'],['accent','surface'],['accent','soft'],['green','green-soft'],['red','red-soft'],['amber','amber-soft'],['on-brand','brand'],['on-brand','accent-hover']]){const x=luminance(colors[a]),y=luminance(colors[b]),ratio=(Math.max(x,y)+.05)/(Math.min(x,y)+.05);assert.ok(ratio>=4.5,mode+' '+a+'/'+b+': '+ratio)}
  }
 })
+
+const trees=html=>html.match(/<svg\b[\s\S]*?<\/svg>/g)||[]
+test('print maps and execution reports contain offline vector trees without paper labels',()=>{
+ const p=compile(readProject(fileURLToPath(new URL('../examples/collaborative/',import.meta.url))))
+ for(const lang of ['zh','en']){
+   const map=mapHTML(p,lang),s=state(),report=reportHTML(s,lang)
+   for(const html of [map,report]){
+     assert.match(html,/@page\{size:A4 portrait/)
+     assert.doesNotMatch(html,/210\s*×\s*297|A4\s*·/)
+     assert.match(trees(html)[0],/<path d="M/)
+   }
+   const svg=trees(map).join('')
+   assert.match(svg,/<a href="#Acquire">/)
+   assert.match(svg,/correctable/)
+   assert.match(svg,lang==='en'?/Main workflow/:/主流程/)
+   const path=trees(report).join('')
+   for(const n of Object.values(s.tasks).filter(x=>x.type==='node'))assert.ok(path.includes(n.id))
+   assert.match(path,lang==='en'?/Execution/:/执行路径/)
+ }
+})
+test('long modules split across sheets with every step retained and titles escaped',()=>{
+ const p=state().program
+ p.definitions.M.body={sequence:Array.from({length:70},()=>({use:'n'}))}
+ p.definitions.n.title='A < B & C'
+ const svgs=trees(mapHTML(p,'en'))
+ assert.ok(svgs.length>3)
+ assert.equal((svgs.join('').match(/A &lt; B &amp; C/g)||[]).length,70)
+ for(const svg of svgs)assert.ok(Number(svg.match(/viewBox="0 0 700 (\d+)"/)[1])<=733)
+})

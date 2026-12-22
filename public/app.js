@@ -1,3 +1,4 @@
+import {icon,mark} from '/icons.js'
 import { reviewAction, submitReview, changeEditor } from '/review.js'
 import { systemTimeZone, offsetLabel, offsetMinutes, localTimeToUTC, timeContext } from '/time.js'
 import { parse, print, compile, migrateProject } from '/language.js'
@@ -88,7 +89,7 @@ function set(ref, value, redraw = true) {
 const validation = () =>
   ui.error
     ? '<div class="diagnostic">' + esc(diagnostic(ui.error, ui.locale)) + '</div>'
-    : '<div class="success">✓ ' + t('定义校验通过') + '</div>'
+    : '<div class="success">' + icon('valid') + ' ' + t('定义校验通过') + '</div>'
 const designer = createDesigner({
   app,
   ui,
@@ -298,7 +299,7 @@ function designView() {
   const defs = allDefs(),
     ref = selectedRef(),
     d = get(ref)
-  const toolbar = `<div class="toolbar"><select id="project-select">${ui.projects.map((p) => `<option value="${esc(p.id)}"${p.id === ui.project.id ? ' selected' : ''}>${esc(p.title)}</option>`).join('')}</select><button data-action="new-project">${t('新建项目')}</button><button data-action="import">${t('导入文件夹')}</button><input class="file-input" id="folder-input" type="file" webkitdirectory multiple><span class="spacer"></span><span class="inline-status">${ui.dirty ? t('● 尚未保存') : t('✓ 已保存 · r') + ui.project.revision}</span><button class="primary" data-action="save">${t('校验并保存')}</button><button data-action="start-run">${t('开始实验')}</button></div>`
+  const toolbar = `<div class="toolbar"><select id="project-select">${ui.projects.map((p) => `<option value="${esc(p.id)}"${p.id === ui.project.id ? ' selected' : ''}>${esc(p.title)}</option>`).join('')}</select><button data-action="new-project">${icon('project',17)}${t('新建项目')}</button><button data-action="import">${icon('import',17)}${t('导入文件夹')}</button><input class="file-input" id="folder-input" type="file" webkitdirectory multiple><span class="spacer"></span><span class="inline-status">${ui.dirty ? t('● 尚未保存') : t('✓ 已保存 · r') + ui.project.revision}</span><button class="primary" data-action="save">${icon('save',17)}${t('校验并保存')}</button><button data-action="start-run">${icon('play',17)}${t('开始实验')}</button></div>`
   const tabs = `<div class="tabs">${[
     ['visual', '可视化编辑'],
     ['source', '项目源码'],
@@ -306,7 +307,7 @@ function designView() {
   ]
     .map(
       ([id, label]) =>
-        `<button data-action="mode" data-mode="${id}" class="${ui.mode === id ? 'active' : ''}">${t(label)}</button>`,
+        `<button data-action="mode" data-mode="${id}" class="${ui.mode === id ? 'active' : ''}">${icon(id)}${t(label)}</button>`,
     )
     .join('')}</div>`
   if (ui.mode === 'map')
@@ -337,7 +338,7 @@ function runtimeView() {
   return renderRuntime(ui)
 }
 function exportView() {
-  return `<div class="export-grid"><section class="export-card"><span class="pill">${t('PROTOCOL')}</span><h2>${t('完整项目与 Node map')}</h2>${ui.project ? `<div class="button-group"><a class="button primary" href="/api/projects/${ui.project.id}/export?lang=${ui.locale}">${t('导出项目文件夹 ZIP')}</a><a class="button" target="_blank" href="/api/projects/${ui.project.id}/map?lang=${ui.locale}">${t('完整打印版 / PDF')}</a><a class="button" href="/api/projects/${ui.project.id}/map.svg?lang=${ui.locale}">${t('SVG 图集')}</a></div>` : `<p>${t('主持人登录后可导出项目。')}</p>`}</section><section class="export-card"><span class="pill green">${t('EXPERIMENT')}</span><h2>${t('实际执行与 Records')}</h2>${ui.run ? `<p class="small-text">${esc(ui.run.title)} · r${ui.run.revision} · ${esc(codeLabel(ui.run.status))}</p><div class="button-group"><a class="button primary" href="/api/runs/${ui.run.id}/export?lang=${ui.locale}">${t('导出完整实验记录 ZIP')}</a><a class="button" target="_blank" href="/api/runs/${ui.run.id}/report?lang=${ui.locale}">${t('实际执行报告 / PDF')}</a><a class="button" target="_blank" href="/api/runs/${ui.run.id}/map?lang=${ui.locale}">${t('本次定义快照图')}</a></div>` : `<p>${t('在运行页面选择一个 Run 后导出。')}</p>`}</section></div>`
+  return `<div class="export-grid"><section class="export-card"><span class="pill">${t('PROTOCOL')}</span><h2>${t('完整项目与 Node map')}</h2>${ui.project ? `<div class="button-group"><a class="button primary" href="/api/projects/${ui.project.id}/export?lang=${ui.locale}">${icon('exports',17)}${t('导出项目文件夹 ZIP')}</a><a class="button" target="_blank" href="/api/projects/${ui.project.id}/map?lang=${ui.locale}">${icon('print',17)}${t('完整打印版 / PDF')}</a><a class="button" href="/api/projects/${ui.project.id}/map.svg?lang=${ui.locale}">${t('SVG 图集')}</a></div>` : `<p>${t('主持人登录后可导出项目。')}</p>`}</section><section class="export-card"><span class="pill green">${t('EXPERIMENT')}</span><h2>${t('实际执行与 Records')}</h2>${ui.run ? `<p class="small-text">${esc(ui.run.title)} · r${ui.run.revision} · ${esc(codeLabel(ui.run.status))}</p><div class="button-group"><a class="button primary" href="/api/runs/${ui.run.id}/export?lang=${ui.locale}">${icon('exports',17)}${t('导出完整实验记录 ZIP')}</a><a class="button" target="_blank" href="/api/runs/${ui.run.id}/report?lang=${ui.locale}">${icon('print',17)}${t('实际执行报告 / PDF')}</a><a class="button" target="_blank" href="/api/runs/${ui.run.id}/map?lang=${ui.locale}">${t('本次定义快照图')}</a></div>` : `<p>${t('在运行页面选择一个 Run 后导出。')}</p>`}</section></div>`
 }
 function render() {
   const folds = new Map(
@@ -394,19 +395,19 @@ function render() {
   app.dataset.runKey = ui.run ? ui.run.id+'-'+(ui.run.epoch||0) : ''
   app.classList.toggle('editing', !!ui.actor && ui.tab === 'design')
   app.classList.toggle('presenting',!!(ui.display&&ui.tab==='runtime'&&ui.run))
-  app.innerHTML = `<div class="shell${ui.sidebarExpanded ? ' sidebar-expanded' : ' sidebar-collapsed'}"><aside class="sidebar"><button class="sidebar-toggle" data-action="toggle-sidebar" title="${t(ui.sidebarExpanded ? 'app.collapseSidebar' : 'app.expandSidebar')}" aria-label="${t(ui.sidebarExpanded ? 'app.collapseSidebar' : 'app.expandSidebar')}" aria-expanded="${ui.sidebarExpanded}">${ui.sidebarExpanded ? '‹' : '›'}</button><div class="brand"><span class="brand-symbol" aria-hidden="true">P</span><div class="brand-label">${t('app.title')}<small>${t('app.version')}</small></div></div><nav class="nav">${[
-    ['design', 'app.designer', '▤'],
-    ['runtime', 'app.runtime', '▻'],
-    ['exports', 'app.exports', '▧'],
+  app.innerHTML = `<div class="shell${ui.sidebarExpanded ? ' sidebar-expanded' : ' sidebar-collapsed'}"><aside class="sidebar"><button class="sidebar-toggle" data-action="toggle-sidebar" title="${t(ui.sidebarExpanded ? 'app.collapseSidebar' : 'app.expandSidebar')}" aria-label="${t(ui.sidebarExpanded ? 'app.collapseSidebar' : 'app.expandSidebar')}" aria-expanded="${ui.sidebarExpanded}">${icon(ui.sidebarExpanded?'collapse':'panel',20)}</button><div class="brand"><span class="brand-symbol" aria-hidden="true">${mark}</span><div class="brand-label">${t('app.title')}<small>${t('app.version')}</small></div></div><nav class="nav">${[
+    ['design', 'app.designer'],
+    ['runtime', 'app.runtime'],
+    ['exports', 'app.exports'],
   ]
     .filter(([id]) => !ui.actor || ui.actor.admin || id !== 'design')
     .map(
-      ([id, key, icon]) =>
-        `<button data-action="tab" data-tab="${id}" title="${t(key)}" aria-label="${t(key)}" class="${ui.tab === id ? 'active' : ''}"><span class="nav-icon" aria-hidden="true">${icon}</span><span class="nav-label">${t(key)}</span></button>`,
+      ([id, key]) =>
+        `<button data-action="tab" data-tab="${id}" title="${t(key)}" aria-label="${t(key)}" class="${ui.tab === id ? 'active' : ''}"><span class="nav-icon" aria-hidden="true">${icon(id,22)}</span><span class="nav-label">${t(key)}</span></button>`,
     )
     .join(
       '',
-    )}</nav><div class="sidebar-foot">${t('app.workspace')}</div></aside><main class="workspace"><header class="topbar"><div><h1>${t(titles[ui.tab])}</h1><p class="system-zone">${t('time.system')} · ${esc(systemTimeZone())} ${offsetLabel(offsetMinutes(Date.now()))}</p></div><div class="header-controls"><label class="preference"><span>${t('app.language')}</span><select id="locale-select" aria-label="${t('app.language')}"><option value="zh"${ui.locale === 'zh' ? ' selected' : ''}>${t('app.chinese')}</option><option value="en"${ui.locale === 'en' ? ' selected' : ''}>${t('app.english')}</option></select></label><label class="preference"><span>${t('app.theme')}</span><select id="theme-select" aria-label="${t('app.theme')}"><option value="light"${ui.theme === 'light' ? ' selected' : ''}>${t('app.light')}</option><option value="dark"${ui.theme === 'dark' ? ' selected' : ''}>${t('app.dark')}</option></select></label><div class="identity"><span><i class="dot ${ui.online ? '' : 'off'}"></i>${t(ui.online ? 'app.connected' : 'app.reconnecting')}</span>${ui.actor ? `<span class="pill">${esc(actorLabel(ui.actor.name))}${ui.actor.admin && ui.actor.name !== 'Host' ? ' · ' + t('app.host') : ''}</span><button class="small" data-action="logout">${t('app.logout')}</button>` : ''}</div></div></header><div class="content">${!ui.actor ? `<section class="welcome"><div class="panel"><h2>${t('login.title')}</h2><p>${t('login.help')}</p><form class="login-form" id="login-form" novalidate><label class="field"><span>${t('login.key')}</span><input type="password" name="key" aria-label="${t('login.key')}" placeholder="${t('login.key')}" required autocomplete="off"></label><button class="primary">${t('login.enter')}</button></form></div></section>` : ui.tab === 'design' ? designView() : ui.tab === 'runtime' ? runtimeView() : exportView()}</div></main></div>`
+    )}</nav><div class="sidebar-foot">${t('app.workspace')}</div></aside><main class="workspace"><header class="topbar"><div><h1>${t(titles[ui.tab])}</h1><p class="system-zone">${t('time.system')} · ${esc(systemTimeZone())} ${offsetLabel(offsetMinutes(Date.now()))}</p></div><div class="header-controls"><label class="preference"><span>${t('app.language')}</span><select id="locale-select" aria-label="${t('app.language')}"><option value="zh"${ui.locale === 'zh' ? ' selected' : ''}>${t('app.chinese')}</option><option value="en"${ui.locale === 'en' ? ' selected' : ''}>${t('app.english')}</option></select></label><label class="preference"><span>${t('app.theme')}</span><select id="theme-select" aria-label="${t('app.theme')}"><option value="light"${ui.theme === 'light' ? ' selected' : ''}>${t('app.light')}</option><option value="dark"${ui.theme === 'dark' ? ' selected' : ''}>${t('app.dark')}</option></select></label><div class="identity"><span><i class="dot ${ui.online ? '' : 'off'}"></i>${t(ui.online ? 'app.connected' : 'app.reconnecting')}</span>${ui.actor ? `<span class="pill">${esc(actorLabel(ui.actor.name))}${ui.actor.admin && ui.actor.name !== 'Host' ? ' · ' + t('app.host') : ''}</span><button class="small" data-action="logout">${icon('logout',17)}${t('app.logout')}</button>` : ''}</div></div></header><div class="content">${!ui.actor ? `<section class="welcome"><div class="panel"><div class="welcome-brand"><span class="brand-symbol">${mark}</span>Protocol Studio</div><h2>${t('login.title')}</h2><p>${t('login.help')}</p><form class="login-form" id="login-form" novalidate><label class="field"><span>${t('login.key')}</span><input type="password" name="key" aria-label="${t('login.key')}" placeholder="${t('login.key')}" required autocomplete="off"></label><button class="primary">${t('login.enter')}</button></form></div></section>` : ui.tab === 'design' ? designView() : ui.tab === 'runtime' ? runtimeView() : exportView()}</div></main></div>`
   for (const el of app.querySelectorAll('details[data-fold]'))
     if (app.dataset.runKey===runKey && folds.has(el.dataset.fold) && !el.querySelector('.current')) el.open = folds.get(el.dataset.fold)
   if (ui.tab === 'design' && ui.actor) designer.filterLibrary()

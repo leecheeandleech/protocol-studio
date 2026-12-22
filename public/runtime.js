@@ -1,3 +1,4 @@
+import {icon} from '/icons.js'
 import {review,timeline} from '/review.js'
 import {nextSummary} from '/runtime-view.js'
 import { formatTime, systemTimeZone, offsetLabel, offsetMinutes, localTimeToUTC } from '/time.js'
@@ -78,9 +79,9 @@ function taskForm(ui,n){
  const requiresStart=d.lifecycle==='explicit'&&n.status==='ready'&&!(n.reopened&&n.started_at!=null)
  const remaining=d.type==='wait'&&n.started_at!=null&&!n.wait_satisfied&&d.wait_seconds!=null?n.started_at+d.wait_seconds*1000:0
  const locked=s.pending_stops?.length&&n.status==='ready'
- const start=`<button type="button" class="${requiresStart?'primary':''}" data-node-command="start">${t('runtime.start')}</button>`
- const complete=`<button class="primary" type="submit" ${remaining>s.now?'disabled data-until="'+remaining+'"':''}>${n.stop_requested?t('runtime.lateComplete'):t('runtime.complete')}</button>`
- const content=`<header class="ps-head"><div><small>${name(s,d.role)} · ${esc(n.id)} ${round?' / '+t('runtime.round')+' '+round.index:''}</small>
+ const start=`<button type="button" class="${requiresStart?'primary':''}" data-node-command="start">${icon('play',17)}${t('runtime.start')}</button>`
+ const complete=`<button class="primary" type="submit" ${remaining>s.now?'disabled data-until="'+remaining+'"':''}>${icon('check',17)}${n.stop_requested?t('runtime.lateComplete'):t('runtime.complete')}</button>`
+ const content=`<header class="ps-head"><div><small>${icon('role',14)}${name(s,d.role)} · ${esc(n.id)} ${round?' / '+t('runtime.round')+' '+round.index:''}</small>
  <h2>${name(s,n.definition)}</h2></div><div><span class="status ${n.stop_requested?'stop':n.status}">${codeLabel(n.stop_requested?'stop_requested':n.status)}</span>${clock(n)}</div></header>
  <p class="ps-copy">${esc(d.instruction)}</p>
  ${d.completion_criteria?`<p class="ps-criteria">${t('runtime.criteria')} · ${esc(d.completion_criteria)}</p>`:''}
@@ -96,7 +97,7 @@ function taskForm(ui,n){
  <div class="ps-actions">${n.status==='ready'&&!n.reopened?start:''}${requiresStart?'':complete}
  <button type="button" data-node-command="fail">${t('runtime.fail')}</button>
  ${n.status==='active'?`<button type="button" class="danger" data-node-command="interrupt">${t('runtime.interrupt')}</button>`:''}</div></form>`:`<p class="muted">${locked?L('待确认实际停止','Stop confirmation pending'):t('runtime.otherRole')}</p>`}
- <div class="ps-next"><small>${L('下一步','Next')}</small> ${esc(nextSummary(s,n,ui.locale))}</div></section>`
+ <div class="ps-next">${icon('sequence',16)}<small>${L('下一步','Next')}</small> ${esc(nextSummary(s,n,ui.locale))}</div></section>`
 }
 function targetLabel(target,program){if(typeof target==='string')return codeLabel(target);if(target?.use)return program.definitions[target.use]?.title||target.use;if(target?.sequence)return codeLabel('sequence')+' · '+target.sequence.length;if(target?.branch)return codeLabel('branch')+' · '+Object.keys(target.branch).length;return codeLabel(target?.iterate?'iterate':target?.scope?'scope':'flow')}
 function valueText(value){return value&&typeof value==='object'&&value.$state?codeLabel(value.$state):typeof value==='string'?value:JSON.stringify(value)}
@@ -130,7 +131,7 @@ export function evidence(ui,item){
  const s=ui.run, original=s.history.find(e=>e.id===item.id)
  const edit=!ui.actor.readonly&&!item.withdrawn_by&&(allowed(ui.actor,'correct')||original?.actor_id===ui.actor.id)
  return `<div class="ps-entry"><div class="row between"><b>${item.spec?name(s,item.spec):t('runtime.notes')} · ${esc(item.task_id)}</b>
- ${edit?`<button class="small" data-action="correct-entry" data-id="${esc(item.id)}">${t('runtime.correct')}</button>`:''}</div>
+ ${edit?`<button class="small" data-action="correct-entry" data-id="${esc(item.id)}">${icon('edit',17)}${t('runtime.correct')}</button>`:''}</div>
  <p>${item.spec?readable(s.program.definitions[item.spec],item.value):esc(item.text)}</p><small>${esc(actorLabel(item.actor))} · ${esc(formatTime(item.received_at,ui.locale))} · v${item.revision} ${item.withdrawn_by?L('已撤回','Withdrawn'):''}</small></div>`
 }
 function tools(ui,p){
@@ -139,7 +140,7 @@ function tools(ui,p){
  const can=!ui.actor.readonly&&(allowed(ui.actor,'record')||(d.writers?.length?d.writers.some(r=>ui.actor.roles.includes(r)):p.context.type!=='node'||canAct(ui.actor,s.program.definitions[p.context.definition])))
  return `<div class="ps-entry"><b>${name(s,k)}</b> · ${esc(valueText(slot.value))} ${can?`<button class="small" data-action="update-info" data-name="${esc(k)}" data-task="${p.context.id}">${t('runtime.update')}</button>`:''}</div>`}).join('')}</details>
  <details data-fold="records-${m.id}"><summary>${t('runtime.records')} · ${records.length}</summary>
- ${ui.actor.readonly?'':`<button data-action="add-record" data-task="${p.context.id}">${t('runtime.addRecord')}</button> <button data-action="attachment" data-task="${m.id}">${t('runtime.attachment')}</button>`}
+ ${ui.actor.readonly?'':`<button data-action="add-record" data-task="${p.context.id}">${icon('plus',17)}${t('runtime.addRecord')}</button> <button data-action="attachment" data-task="${m.id}">${icon('resource',17)}${t('runtime.attachment')}</button>`}
  ${records.map(x=>evidence(ui,x)).join('')}</details>
  <details data-fold="notes-${m.id}"><summary>${t('runtime.notes')} · ${notes.length}</summary>
  ${ui.actor.readonly?'':`<form class="module-note" id="note-${m.id}" data-task="${m.id}"><textarea name="text" rows="2" placeholder="${t('runtime.noteHelp')}"></textarea><button>${t('runtime.saveNote')}</button></form>`}
@@ -156,12 +157,12 @@ function warnings(ui){
 function display(ui,nodes){
  const s=ui.run
  return `<div class="ps-screen"><header><strong>${esc(s.title)}</strong><span>${codeLabel(s.status)} · ${nodes.length} ${L('项任务','tasks')}</span>
- <button data-action="fullscreen">${L('全屏','Full screen')}</button><button data-action="display">${L('退出展示','Exit display')}</button></header>
+ <button data-action="fullscreen">${icon('fullscreen',17)}${L('全屏','Full screen')}</button><button data-action="display">${icon('back',17)}${L('退出展示','Exit display')}</button></header>
  ${warnings(ui)}
  <div class="ps-wall" style="--cols:${Math.max(1,Math.ceil(Math.sqrt(nodes.length)))}">
  ${nodes.sort((a,b)=>Number(!!b.stop_requested)-Number(!!a.stop_requested)).map(n=>{
  const d=s.program.definitions[n.definition],round=ancestors(s,n).find(x=>x.type==='iteration')
- return `<article class="ps-tile ${n.stop_requested?'urgent':''}"><div class="row between"><b>${name(s,d.role)} ${round?' · '+t('runtime.round')+' '+round.index:''}</b>
+ return `<article class="ps-tile ${n.stop_requested?'urgent':''}"><div class="row between"><b>${icon('role',23)}${name(s,d.role)} ${round?' · '+t('runtime.round')+' '+round.index:''}</b>
  <span>${n.reopened&&!n.stop_requested?L('等待重新提交','Awaiting resubmission'):codeLabel(n.stop_requested?'stop_requested':n.status)} ${clock(n)}</span></div>
  <h2>${name(s,n.definition)}</h2><div class="ps-body"><p>${esc(n.stop_requested?t('runtime.stopHelp'):d.instruction)}</p>
  ${d.completion_criteria?`<p class="ps-criteria">${t('runtime.criteria')} · ${esc(d.completion_criteria)}</p>`:''}</div>
@@ -172,20 +173,20 @@ export function renderRuntime(ui){
  const s=ui.run,panels=s?modulePanels(s):[],nodes=panels.flatMap(p=>p.activeNodes)
  if(s&&ui.display)return display(ui,nodes)
  const bar=`<div class="toolbar ps-toolbar"><select id="run-select" aria-label="${t('runtime.selectRun')}"><option value="">${t('runtime.selectRun')}</option>${ui.runs.map(r=>`<option value="${r.id}"${r.id===ui.runId?' selected':''}>${esc(r.title)} · ${codeLabel(r.status)}</option>`).join('')}</select>
- ${ui.actor.admin?`<button data-action="start-run">${t('runtime.newRun')}</button>${s?`<button data-action="invite">${t('runtime.invite')}</button>`:''}`:''}
- <span class="spacer"></span>${s?`<button data-action="display" class="primary">${L('现场展示','Display')}</button>
- <button data-action="review" aria-pressed="${!!ui.review}">${L('步骤历史','History')}</button>
- <button data-action="toggle-map" aria-pressed="${!!ui.mapExpanded}">${t('runtime.map')}</button>
- <a class="button" href="/api/runs/${s.id}/export?lang=${ui.locale}">${t('runtime.export')}</a>`:''}</div>`
+ ${ui.actor.admin?`<button data-action="start-run">${icon('plus',17)}${t('runtime.newRun')}</button>${s?`<button data-action="invite">${icon('invite',17)}${t('runtime.invite')}</button>`:''}`:''}
+ <span class="spacer"></span>${s?`<button data-action="display" class="primary">${icon('display',17)}${L('现场展示','Display')}</button>
+ <button data-action="review" aria-pressed="${!!ui.review}">${icon('history',17)}${L('步骤历史','History')}</button>
+ <button data-action="toggle-map" aria-pressed="${!!ui.mapExpanded}">${icon('map',17)}${t('runtime.map')}</button>
+ <a class="button" href="/api/runs/${s.id}/export?lang=${ui.locale}">${icon('exports',17)}${t('runtime.export')}</a>`:''}</div>`
  if(!s)return bar+`<section class="panel empty">${t('runtime.noRun')}</section>`
  const aside=ui.review?review(ui):ui.mapExpanded?`<aside class="ps-aside" data-scroll-id="map"><a class="button small" target="_blank" href="/api/runs/${s.id}/map?lang=${ui.locale}">${t('print.preview')}</a>${experimentMap(s)}</aside>`:''
  return bar+warnings(ui)+(ui.pending?`<div class="pending">${t('runtime.pending')} <button data-action="retry-pending">${t('runtime.retry')}</button></div>`:'')+
  `<div class="ps-layout"><div class="ps-main"><div class="ps-grid">
- ${panels.map(p=>`<article class="ps-module" id="module-${p.id}"><div class="ps-title">${name(s,p.module.definition)} · ${p.id}</div>
+ ${panels.map(p=>`<article class="ps-module" id="module-${p.id}"><div class="ps-title">${icon('module',17)}${name(s,p.module.definition)} · ${p.id}</div>
  ${p.activeNodes.map(n=>taskForm(ui,n)).join('')||`<p>${t('runtime.noTasks')}</p>`}
  <div class="ps-tools">${tools(ui,p)}</div></article>`).join('')||`<section class="panel empty">${codeLabel(s.status)} · ${t('runtime.noModules')}</section>`}</div>
  <details class="panel ps-all" data-fold="all"><summary>${t('runtime.runEvidence')}</summary>
- ${ui.actor.readonly?'':`<button data-action="add-record" data-task="${s.root}">${t('runtime.addRecord')}</button> <button data-action="attachment" data-task="${s.root}">${t('runtime.attachment')}</button> <button data-action="mark">${t('runtime.mark')}</button>`}
+ ${ui.actor.readonly?'':`<button data-action="add-record" data-task="${s.root}">${icon('plus',17)}${t('runtime.addRecord')}</button> <button data-action="attachment" data-task="${s.root}">${icon('resource',17)}${t('runtime.attachment')}</button> <button data-action="mark">${t('runtime.mark')}</button>`}
  ${[...s.records,...s.notes].map(x=>evidence(ui,x)).join("")}
  ${Object.entries(s.attachments||{}).map(([id,a])=>`<p><a href="/api/runs/${s.id}/attachments/${id}">${esc(a.name)}</a></p>`).join('')}</details>
  <input id="attachment-input" type="file" hidden>

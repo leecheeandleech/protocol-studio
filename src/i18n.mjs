@@ -7,7 +7,7 @@ export const messages = {
   'app.runtime':['实验运行','Experiment runtime'],
   'app.exports':['导出与打印','Export and print'],
   'app.workspace':['局域网工作区','Local network workspace'],
-  'app.version':['版本 0.3.0','Version 0.3.0'],
+  'app.version':['版本 1.0.0','Version 1.0.0'],
   '可视化编辑':['可视化编辑','Visual editor'],
   '项目源码':['项目源码','Project source'],
   '打印预览':['打印预览','Print preview'],

@@ -1,3 +1,4 @@
+import {icon} from '/icons.js'
 import { t, codeLabel, getLocale } from '/i18n.js'
 import { esc } from './graph.js'
 import { parse, rewrite, compile } from '/language.js'
@@ -22,8 +23,18 @@ const attr = (x) => esc(JSON.stringify(x))
 const at = (action, ref) => `data-edit="${action}" data-loc="${attr(ref)}"`
 const label = (s) => esc(codeLabel(s))
 const isRef = (d) => ['module', 'node', 'structure', 'condition'].includes(d?.kind)
+const symbols = new Map([['↶','undo'],['↷','redo'],['＋','plus'],['↑','up'],['↓','down'],['↗','drill'],['×','close']])
+function buttonLabel(op,text){
+  if(op==='back'||op==='jump')return esc(text)
+  if(op==='open'&&text.endsWith(' ↗'))return esc(text.slice(0,-2))+icon('drill',15)
+  if(symbols.has(text))return icon(symbols.get(text),op==='insert'?14:17)
+  if(text.startsWith('＋ '))return icon('plus',15)+esc(text.slice(2))
+  if(text.endsWith(' ↗'))return esc(text.slice(0,-2))+icon('drill',15)
+  if(text.startsWith('← '))return icon('back',15)+esc(text.slice(2))
+  return (op==='copy'?icon('copy'):'')+esc(text)
+}
 const button = (op, ref, text, title = text, extras = '') =>
-  `<button type="button" ${at(op, ref)} title="${esc(title)}" aria-label="${esc(title)}" ${extras}>${esc(text)}</button>`
+  `<button type="button" ${at(op, ref)} title="${esc(title)}" aria-label="${esc(title)}" ${extras}>${buttonLabel(op,String(text))}</button>`
 const badId = (id) =>
   !/^[A-Za-z_][\w.-]*$/.test(id) || ['main', 'constructor', 'prototype', '__proto__'].includes(id)
 const locName = (ref) =>
@@ -259,13 +270,13 @@ export function createDesigner(host) {
     return `<div class="locations"><b>${L('直接使用位置', 'Direct uses')} · ${entries.length}</b>${entries.map(({ owner, ref, alias, rule }) => button('jump', { owner, ref, rule }, title(owner) + ' › ' + locName(ref) + (alias ? ' · ' + alias : ''))).join('')}</div>`
   }
   function library() {
-    return `<aside class="library"><div class="shelf-head"><input id="find-def" type="search" placeholder="${L('搜索定义或 ID', 'Find title or ID')}" aria-label="${L('搜索定义', 'Find definitions')}" value="${esc(search)}"><button class="small" data-action="new-definition">${t('＋ 新建定义')}</button></div>
+    return `<aside class="library"><div class="shelf-head"><div class="find-icon">${icon("search",16)}</div><input id="find-def" type="search" placeholder="${L('搜索定义或 ID', 'Find title or ID')}" aria-label="${L('搜索定义', 'Find definitions')}" value="${esc(search)}"><button class="small" data-action="new-definition">${icon('plus')}${t('＋ 新建定义').replace(/^[＋+]\s*/, '')}</button></div>
     <button class="entry ${ui.selectedDef === 'main' ? 'active' : ''}" ${at('open', 'main')}>${t('Main')}</button>
     ${Object.entries(kinds)
       .map(([kind, name]) => {
         const items = Object.entries(defs).filter(([, d]) => d.kind === kind)
         if (!items.length) return ''
-        return `<section class="shelf-group"><h3>${t(name)} <span>${items.length}</span></h3>${items.map(([id, d]) => `<button class="entry ${id === ui.selectedDef ? 'active' : ''}" ${at('open', id)} title="${esc(id)}"><span data-title-id="${esc(id)}">${esc(title(id))}</span>${isRef(d) ? `<small>${uses.get(id)?.length || 0}</small>` : ''}</button>`).join('')}</section>`
+        return `<section class="shelf-group" data-kind="${kind}"><h3>${icon(kind,16)}${t(name)} <span>${items.length}</span></h3>${items.map(([id, d]) => `<button class="entry ${id === ui.selectedDef ? 'active' : ''}" ${at('open', id)} title="${esc(id)}"><span data-title-id="${esc(id)}">${esc(title(id))}</span>${isRef(d) ? `<small>${uses.get(id)?.length || 0}</small>` : ''}</button>`).join('')}</section>`
       })
       .join('')}</aside>`
   }
@@ -286,7 +297,7 @@ export function createDesigner(host) {
     const pick = `${at('pick', ref)} class="select-block ${highlighted(ref) ? 'chosen' : ''} ${same(ui.flow, ref) ? 'current' : ''}" aria-pressed="${!!highlighted(ref)}"`
     const grip =
       index !== null
-        ? `<span data-grip="${attr(ref)}" class="grip" title="${L('拖动排序', 'Drag to move')}">⠿</span>`
+        ? `<span data-grip="${attr(ref)}" class="grip" title="${L('拖动排序', 'Drag to move')}">${icon('grip',16)}</span>`
         : ''
     const alias = f.as ? `<code>${esc(f.as)}</code>` : ''
     const wrap = (html) => `<div class="part type-${k}">${html}</div>`
@@ -303,10 +314,10 @@ export function createDesigner(host) {
           : '',
       ].filter(Boolean)
       return wrap(
-        `<div class="unit">${grip}<button ${pick} title="${esc(f.use)}"><span class="tag">${label(d?.kind === 'node' ? d.type : d?.kind || 'use')}</span><strong>${esc(title(f.use))}</strong>${alias}${meta.length ? `<small>${esc(meta.join(' · '))}</small>` : ''}</button>${d ? button('drill', ref, '↗', t('打开定义') + ' · ' + title(f.use), 'class="drill"') : ''}</div>`,
+        `<div class="unit">${grip}<button ${pick} title="${esc(f.use)}"><span class="tag">${icon(d?.kind==="node"?(d.type==="decision"?"condition":d.type):d?.kind,15)}${label(d?.kind === 'node' ? d.type : d?.kind || 'use')}</span><strong>${esc(title(f.use))}</strong>${alias}${meta.length ? `<small>${esc(meta.join(' · '))}</small>` : ''}</button>${d ? button('drill', ref, '↗', t('打开定义') + ' · ' + title(f.use), 'class="drill"') : ''}</div>`,
       )
     }
-    const head = `<div class="part-head">${grip}<button ${pick}><b>${label(k)}</b> ${alias} <small>${f.sequence?.length ?? (f.branch ? Object.keys(f.branch).length : k === 'converge' ? label(f.accept || 'completed') : '')}</small></button></div>`
+    const head = `<div class="part-head">${grip}<button ${pick}>${icon(k,17)}<b>${label(k)}</b> ${alias} <small>${f.sequence?.length ?? (f.branch ? Object.keys(f.branch).length : k === 'converge' ? label(f.accept || 'completed') : '')}</small></button></div>`
     if (f.sequence)
       return wrap(
         head +
@@ -319,7 +330,7 @@ export function createDesigner(host) {
           `<div class="lanes">${Object.entries(f.branch)
             .map(
               ([name, lane]) =>
-                `<div class="track"><div class="track-title">${esc(name)}</div>${flow(lane, extend(ref, 'branch', name))}</div>`,
+                `<div class="track"><div class="track-title">${icon("branch",14)}${esc(name)}</div>${flow(lane, extend(ref, 'branch', name))}</div>`,
             )
             .join('')}</div>`,
       )

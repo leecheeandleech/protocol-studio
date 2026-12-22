@@ -96,7 +96,7 @@ export function startServer(options = {}) {
       res.setHeader('X-Content-Type-Options','nosniff')
       res.setHeader('Referrer-Policy','same-origin')
       res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'self'")
-      if (req.method === 'GET' && url.pathname === '/api/health') return json(res,200,{ok:true,version:'0.3.0'})
+      if (req.method === 'GET' && url.pathname === '/api/health') return json(res,200,{ok:true,version:'1.0.0'})
       if (req.method === 'POST' && url.pathname === '/api/login') {
         const b=await body(req)
         if(typeof b.key==='string' && b.key.length===hostKey.length && timingSafeEqual(Buffer.from(b.key),Buffer.from(hostKey)))return issueSession(res,{id:'host',name:'Host',roles:[],admin:true})
@@ -184,7 +184,7 @@ export function startServer(options = {}) {
         }
       }
       if(req.method==='GET' && !url.pathname.startsWith('/api/')) {
-        const files={'/':'index.html','/index.html':'index.html','/app.js':'app.js','/style.css':'style.css','/language.js':'../src/language.mjs','/graph.js':'graph.js','/designer.js':'designer.js','/designer-model.js':'designer-model.js','/designer.css':'designer.css','/runtime.js':'runtime.js','/review.js':'review.js','/console.css':'console.css','/i18n.js':'../src/i18n.mjs','/runtime-view.js':'../src/runtime-view.mjs','/time.js':'../src/time.mjs'}
+        const files={'/':'index.html','/index.html':'index.html','/app.js':'app.js','/style.css':'style.css','/identity.css':'identity.css','/icons.js':'icons.js','/language.js':'../src/language.mjs','/graph.js':'graph.js','/designer.js':'designer.js','/designer-model.js':'designer-model.js','/designer.css':'designer.css','/runtime.js':'runtime.js','/review.js':'review.js','/console.css':'console.css','/i18n.js':'../src/i18n.mjs','/runtime-view.js':'../src/runtime-view.mjs','/time.js':'../src/time.mjs'}
         const name=files[url.pathname]
         if(name) {
           let value=readFileSync(path.join(ROOT,'public',name),'utf8')
@@ -208,7 +208,7 @@ export function startServer(options = {}) {
     if(process.send)process.send('ready')
     if(options.quiet)return
     const port=server.address().port
-    console.log(`\nProtocol Studio v0.3.0\nLocal: http://localhost:${port}\nHost key: ${hostKey}\nDatabase: ${options.dbPath || path.join(dataDir,'protocol.sqlite')}`)
+    console.log(`\nProtocol Studio v1.0.0\nLocal: http://localhost:${port}\nHost key: ${hostKey}\nDatabase: ${options.dbPath || path.join(dataDir,'protocol.sqlite')}`)
     for(const list of Object.values(networkInterfaces()))for(const a of list || [])if(a.family==='IPv4' && !a.internal)console.log(`LAN: http://${a.address}:${port}`)
     console.log('Participants use invitations created by the host. Ctrl+C stops the server.\n')
   })
