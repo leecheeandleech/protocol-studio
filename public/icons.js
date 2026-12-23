@@ -47,4 +47,4 @@ export function icon(key,size=17){
  const d=shapes[key]||shapes.node
  return `<svg class="glyph" aria-hidden="true" focusable="false" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${key==='grip'?3.6:1.8}" stroke-linejoin="round" stroke-linecap="round"><path d="${d}"/></svg>`
 }
-export const mark=`<svg viewBox="0 0 36 36" width="36" height="36" fill="none" aria-hidden="true"><path d="M9 29V12a5 5 0 0 1 5-5h8a7 7 0 0 1 0 14h-6" stroke="white" stroke-width="4.5" stroke-linecap="round"/><path d="M16 21V14h6" stroke="#91f2cf" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="16" cy="28" r="2.5" fill="#91f2cf"/></svg>`
+export const mark='<img src="/favicon.svg" width="36" height="36" alt="" />'

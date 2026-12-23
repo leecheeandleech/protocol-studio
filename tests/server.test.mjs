@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
-import { mkdtempSync, rmSync, mkdirSync } from 'node:fs'
+import { readFileSync, mkdtempSync, rmSync, mkdirSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { startServer } from '../server.mjs'
@@ -99,4 +99,23 @@ test('v0.3 preview is read only, scoped access and withdrawal survive service re
  assert.equal(after.history.filter(e=>e.type==='node.withdrawn').length,1)
  assert.equal(app.db.prepare('SELECT COUNT(*) n FROM events WHERE run_id=?').get(id).n,after.history.length)
  }finally{await app.close();rmSync(folder,{recursive:true,force:true})}
+})
+
+test('HTTP: favicon, brand color and version agree across the public page and service',async()=>{
+ const app=await setup()
+ try{
+   const html=await (await fetch(app.base+'/')).text()
+   assert.match(html,/<link rel="icon"[^>]*href="\/favicon\.svg"/)
+   assert.match(html,/<meta name="theme-color" content="#1e99ff"/)
+   const icon=await fetch(app.base+'/favicon.svg')
+   assert.equal(icon.status,200)
+   assert.match(icon.headers.get('content-type'),/^image\/svg\+xml/)
+   assert.match(await icon.text(),/fill="#1e99ff"/)
+   const styles=await (await fetch(app.base+'/style.css')).text()
+   for(const selector of [':root{',':root[data-theme=dark]{'])
+     assert.match(styles.split(selector)[1].split('}')[0],/--brand:#1e99ff;/)
+   const version=JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8')).version
+   assert.equal((await call(app,'/api/health')).data.version,version)
+   assert.equal((await hostRun(app)).state.engine_version,version)
+ }finally{await app.close()}
 })

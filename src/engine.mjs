@@ -9,7 +9,7 @@ const done = t => Boolean(t && (t.control_done || terminal.has(t.status)))
 export class Engine {
   constructor(state) { this.s = state; this.actor = { name:'Runtime', roles:[], source:'runtime' }; this.budget = 0 }
   static create(program, project, options = {}, now = Date.now()) {
-    const s = { id:options.id || randomUUID(), title:options.title || program.title, engine_version:'1.0.0', frames:[],epoch:0, time_context:{storage:'UTC',server:timeContext(now)}, revision:0, status:'running', control_status:'running', created_at:now, now, program:clone(program), project:clone(project), tasks:{}, information:{}, records:[], notes:[], marks:{}, history:[], next_task:1, metadata:options.metadata || {} }
+    const s = { id:options.id || randomUUID(), title:options.title || program.title, engine_version:'3.0.1', frames:[],epoch:0, time_context:{storage:'UTC',server:timeContext(now)}, revision:0, status:'running', control_status:'running', created_at:now, now, program:clone(program), project:clone(project), tasks:{}, information:{}, records:[], notes:[], marks:{}, history:[], next_task:1, metadata:options.metadata || {} }
     const e = new Engine(s); e.initializeInformation('run','run')
     s.root = e.task('scope',null,{ spec:program.main, main:true, as:'main', phase:'body' }).id
     e.log('run.created',{ title:s.title }); e.settle(); return s

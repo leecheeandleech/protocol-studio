@@ -1,29 +1,27 @@
 /* Protocol Studio • shared visual language */
 :root {
-  --rail: #191e38;
   --violet: #6b41a4;
   --lilac: #f3edff;
-  --grid: #d9deec;
-  --focus: #646feb;
-  --line: 0 1px 2px #1b23400a, 0 3px 9px #1b234005;
+  --grid: #cbdbe9;
+  --focus: var(--brand);
+  --line: 0 2px 4px #102a4c05;
 }
 :root[data-theme=dark] {
-  --rail: #101425;
   --violet: #d2b6ff;
   --lilac: #352948;
-  --grid: #30374d;
-  --focus: #afbaff;
+  --grid: #29394c;
+  --focus: var(--brand);
   --line: 0 2px 6px #05081b20;
 }
-.glyph,.brand-symbol svg { flex-shrink:0; vertical-align:middle; pointer-events:none }
+.glyph,.brand-symbol img { flex-shrink:0; vertical-align:middle; pointer-events:none }
 button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,summary:focus-visible {
   outline:2px solid var(--focus); outline-offset:2px;
 }
-button.primary,a.button.primary { box-shadow:var(--line); font-weight:650 }
+button.primary,a.button.primary { box-shadow:inset 0 0 0 1px #0577d333,0 2px 4px #0969a51a; font-weight:650 }
 button:disabled { box-shadow:none }
 input:not([type=checkbox]),select,textarea { border-radius:8px }
 .topbar { min-height:68px; padding:12px 23px }
-.topbar h1 { font-size:21px; letter-spacing:-.035em; margin:0 }
+.topbar h1 { font-size:19px; font-weight:650; letter-spacing:-.025em; margin:0 }
 .topbar .system-zone { font-size:12px; margin-top:3px }
 .header-controls .preference>span { font-size:12px }
 .header-controls .preference select,.identity button { background:var(--inset); border-color:var(--border); border-radius:8px }
@@ -31,15 +29,15 @@ input:not([type=checkbox]),select,textarea { border-radius:8px }
 .identity .pill { color:var(--accent); background:var(--soft); font-weight:650 }
 .identity .dot { background:var(--green); box-shadow:0 0 0 3px var(--green-soft); margin-right:8px }
 .identity .dot.off { background:var(--red); box-shadow:0 0 0 3px var(--red-soft) }
-.shell .sidebar { background:var(--rail); color:#bec7e5; align-items:center }
+.shell .sidebar { border-right:1px solid var(--border); align-items:center }
 .sidebar .brand { order:-1; align-self:stretch; padding:0 2px }
-.brand .brand-symbol,.welcome-brand .brand-symbol { display:flex; align-items:center; justify-content:center; padding:0; background:#5259d9; border-radius:12px; box-shadow:inset 0 1px 0 #ffffff40,0 3px 10px #111a4417 }
-.sidebar .sidebar-toggle { border:0; padding:0; justify-content:center; background:#ffffff0d; color:#b7c0e4 }
-.sidebar .sidebar-toggle:hover { background:#ffffff18 }
+.brand .brand-symbol,.welcome-brand .brand-symbol { display:flex; align-items:center; justify-content:center; padding:0 }
+.sidebar .sidebar-toggle { border:0; padding:0; justify-content:center; background:transparent; color:var(--muted) }
+.sidebar .sidebar-toggle:hover { background:var(--soft); color:var(--accent) }
 .sidebar .nav { align-self:stretch; gap:10px }
-.sidebar .nav button { border-radius:11px; color:#bbc4e0 }
-.sidebar .nav button.active { color:#fff; background:#444ca6; box-shadow:inset 0 1px 0 #ffffff24 }
-.sidebar .nav button:not(.active):hover { color:#fff; background:#ffffff12 }
+.sidebar .nav button { border-radius:8px; color:var(--muted) }
+.sidebar .nav button.active { color:var(--accent); background:var(--soft); box-shadow:inset 3px 0 var(--brand) }
+.sidebar .nav button:not(.active):hover { color:var(--accent); background:var(--bg) }
 .sidebar .nav-icon { display:flex;align-items:center;justify-content:center }
 .sidebar-expanded .sidebar-toggle { align-self:flex-start }
 .toolbar button,.toolbar a.button,.toolbar select { min-height:38px; padding:8px 13px; box-shadow:var(--line) }
@@ -92,8 +90,8 @@ input:not([type=checkbox]),select,textarea { border-radius:8px }
 .inspector input,.inspector textarea,.inspector select { background-color:var(--inset); font-weight:400 }
 .workspace:has(.welcome) { background:radial-gradient(ellipse at 50% 0%,var(--soft),transparent 65%),var(--bg) }
 .welcome { max-width:500px; margin:clamp(28px,10vh,105px) auto }
-.welcome .panel { border-radius:18px; padding:clamp(20px,4vw,40px);box-shadow:0 16px 55px #1f254012 }
-.welcome-brand {display:flex; align-items:center; gap:12px; color:var(--accent); font-size:18px; font-weight:700; margin-bottom:28px}
+.welcome .panel { border-radius:18px; padding:clamp(20px,4vw,40px);border-color:color-mix(in srgb,var(--brand) 28%,var(--border)); box-shadow:0 10px 36px #102a4c0a }
+.welcome-brand {display:flex; align-items:center; gap:11px; color:var(--text); font-size:19px; letter-spacing:-.025em; font-weight:650; margin-bottom:28px}
 .welcome .panel h2 { font-size:25px }
 .welcome .login-form { display:grid; grid-template-columns:minmax(0,1fr); align-items:stretch; gap:16px }
 .welcome .login-form .field { width:100%; min-width:0; margin:0 }
@@ -118,6 +116,7 @@ dialog::backdrop { background:#12163066 }
  .ps-toolbar select { max-width:min(260px,100%) }
 }
 @media(max-width:840px){
+ .editing .shell .sidebar { border-right:0; border-bottom:1px solid var(--border) }
  .editing .sidebar .brand { align-self:center; flex:none }
  .editing .sidebar .nav { align-self:center; gap:4px; flex:1; min-width:0; width:auto; justify-content:flex-end }
  .editing .sidebar .nav button { flex:0 1 46px; min-width:0; width:auto; justify-content:center; padding:8px }
