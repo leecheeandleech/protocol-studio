@@ -1,6 +1,6 @@
 # Protocol 0.1 控制语义
 
-状态：本项目 v0.1 实现基线。本文解释执行含义，语法见 language.md。
+适用于 Protocol Studio 3.0.1。本文解释一次运行中每个步骤何时可以推进、哪条规则决定后继，以及撤回会改变哪些状态。字段写法见[语言指南](language.md)，界面操作见[运行指南](runtime.md)。
 
 ## 1. 三种身份
 
@@ -30,21 +30,45 @@ Conditioning 选择一个目标：
 
 `resume`、`end_branch` 和 `terminate` 是 Conditioning 的结果，不是新 Node 类型或新的结构原语。
 
-例如：
+把下列内容单独保存为 `main.protocol`。主序列只列出 A 和 D，A 的后继是 B，B 的后继是 C。以主持人身份连续报告四次完成，应当依次看到 **A → B → C → D**。四个模块复用同一节点定义，每次都会生成新的执行实例。
 
 ```text
-Sequence [ A, D ]
-A.Conditioning -> B
-B.Conditioning -> C
-C.Conditioning -> resume
-D.Conditioning -> resume
-
-实际顺序：A.body -> B.body -> C.body -> D.body
+protocol {
+  version: "0.1",
+  title: "后继返回顺序",
+  definitions: {
+    operator: { kind: "role" },
+    step: {
+      kind: "node", type: "action", role: "operator",
+      instruction: "确认当前模块名称后报告完成。"
+    },
+    A: {
+      kind: "module", body: { use: "step" },
+      conditioning: { default: { use: "B" } }
+    },
+    B: {
+      kind: "module", body: { use: "step" },
+      conditioning: { default: { use: "C" } }
+    },
+    C: {
+      kind: "module", body: { use: "step" },
+      conditioning: { default: "resume" }
+    },
+    D: {
+      kind: "module", body: { use: "step" },
+      conditioning: { default: "resume" }
+    }
+  },
+  main: {
+    body: { sequence: [{ use: "A" }, { use: "D" }] },
+    conditioning: { default: "resume" }
+  }
+}
 ```
 
 A.body 退出时，A 的 Monitoring 即停止；执行 B 时 B 自己及仍包含这条链的上层 Scope 的 Monitoring 生效。A 的 body 已退出，但 A 这个调用位置的 continuation 尚未返回。因此，应分开显示 Module body 的退出和整条调用链的完成。
 
-如果作者写 `Sequence [ A, B ]`，同时让 A 选择 candidate B，那么 B 会执行两次，分别是两个明确的使用位置。系统不会按 Definition ID 合并它们。
+如果作者在外层序列中将 B 放在 A 之后，同时让 A 的后继规则选择 B，那么 B 会执行两次，分别是两个明确的使用位置。系统不会按 Definition ID 合并它们。
 
 candidate 是新调用，不是跳转到图中已有的实例，也不是隐式复用一个已结束实例。
 
@@ -56,15 +80,9 @@ Branching 立即创建全部命名分支，每个分支拥有独立的控制位�
 
 在 Sequence 内，Branching 完成“展开”后，Sequence 可以推进至下一结构项。作者通过 Converging 在所需位置同步部分或全部分支。
 
-```text
-branch setup { instrument: A, observer: B }
-converge setup.instrument
-C
-converge setup.observer
-D
-```
+在[分段汇合示例](language.md#并行与汇合)中，`work.list` 和 `work.observation` 同时展开。前者完成就允许复核，此时观察仍可继续。复核之后的第二次汇合等待观察结束，之后才允许归档。
 
-A 的整条后继链返回后 C 可变为 READY，此时 B 可以仍然活动。D 等到 observer 分支也返回后才能开始。
+在[完整协作项目](../examples/collaborative/main.protocol)里，同样的结构用在模块层。采样分支要等 `Acquire` 的全部轮次和所选后继链返回，才允许 `Review` 开始。
 
 所有分支均由创建它们的结构范围拥有。范围自然结束前隐式等待其所有未结束的分支；不存在自动脱离父范围、在 Run 结束后继续调度的后台分支。
 
@@ -111,7 +129,7 @@ Iterating 每次建立独立的 round 实例。它自身不选择新的内部路
 
 `started_count()` 为已启动的 round 数，第一轮开始前是 0。上限判据放在 `before_iteration`，所以启动最后一轮以后不会因达到上限而中断这一轮。
 
-round-scoped 信息每轮重新建立，没有作者明确初值时为 missing。Run-scoped 信息会保留至下一轮。
+作用域为 `iteration` 的信息每轮重新建立，没有作者明确初值时为 missing。作用域为 `run` 的信息会保留至下一轮。
 
 ## 7. Monitoring 优先级与退出
 
@@ -136,7 +154,7 @@ round-scoped 信息每轮重新建立，没有作者明确初值时为 missing�
 - 人员身份、岗位来自主机签发的邀请会话，客户端 payload 不能伪造 actor 或 admin。
 - 同一次 COMPLETE 的 outcome、information updates、records 原子提交。
 - 对同一信息槽的更新必须匹配 `expected_revision`；不存在统一的 last-write-wins。
-- 每个请求有 request_id。已提交请求的重试返回原确认，不再产生事件。
+- 写命令带有 `request_id`。同一身份原样重试已成功的命令会得到原修订号和重复标记，不再产生事件。复用该编号提交不同命令会引发冲突。
 - 事件、控制决策、状态快照、去重凭据在同一 SQLite 事务中保存。
 - Run 持有不可被后续项目编辑修改的源文件、资源和定义快照。
 
@@ -154,6 +172,13 @@ round-scoped 信息每轮重新建立，没有作者明确初值时为 missing�
 
 时间求值触发实际变化时记录 `timer.observed` 及派生事件。Wait 达到规定时长只产生 `wait.satisfied`，仍需人员 COMPLETE。
 
-## v0.3 撤回
+## 10. 撤回对控制状态的影响
 
-更正只追加数据变更。withdraw 命令另外恢复控制状态、信息和时间标记，保留事件序列并分配新实例 ID。详见[运行与撤回说明](runtime.md)。
+更正数据会追加事件，已选中的后继保持原状。如果误选的节点结果已经改变路径，要撤回该节点的完成、失败或中断报告。
+
+1. 主机按目标提交之前的状态恢复整次运行的控制位置、信息和时间标记。此后的并行进展也在影响范围内，原始事件仍留在时间线中。
+2. 目标步骤获得新的实例 ID。改判沿用原有开始时间，重做清除开始时间和等待满足标记。属于已退出路径的实际停止报告只能改判，不能用重做恢复旧路径。
+3. 如果撤回导致仍在现场执行的操作脱离原路径，系统列出待停止项。核实并确认之前，不能启动或提交新的就绪步骤。普通监测退出的处理流程遵循第 7 节，两者的等待规则不同。
+4. 撤回要求预览时的修订号和非空理由。提交时运行已改变就需重新预览。撤回成功后，旧路径上的新写入请求会因版本不符而被拒绝。
+
+重新报告结果时，引擎以当前时间和恢复后的信息重新求值。回退不会让主机时钟倒转，也不能撤销现场已经发生的操作。查看[更正与撤回操作](runtime.md#选择合适的修正方式)了解具体流程。
